@@ -61,4 +61,16 @@ class RomScanTest {
             scan("primary:ROMs", tree),
         )
     }
+
+    @Test
+    fun ps3DiscImagesAndArmsx3ExportFilesAreScanned() {
+        val tree = mapOf(
+            "primary:ROMs" to listOf(file("primary:ROMs/Uncharted.ps3"), dir("primary:ROMs/PlayStation 3")),
+            "primary:ROMs/PlayStation 3" to listOf(file("primary:ROMs/PlayStation 3/Gran Turismo.iso")),
+        )
+        assertEquals(
+            listOf("ps3" to "Gran Turismo.iso", "ps3" to "Uncharted.ps3"),
+            scan("primary:ROMs", tree),
+        )
+    }
 }

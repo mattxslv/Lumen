@@ -81,6 +81,7 @@ private val SYSTEM_BADGES = listOf(
     SystemBadge("wii", "Wii", "Wii", SystemShape.REMOTE),
     SystemBadge("psx", "PS1", "PlayStation", SystemShape.DISC),
     SystemBadge("ps2", "PS2", "PlayStation 2", SystemShape.DISC),
+    SystemBadge("ps3", "PS3", "PlayStation 3", SystemShape.DISC),
     SystemBadge("psp", "PSP", "PlayStation Portable", SystemShape.HANDHELD_WIDE),
     SystemBadge("megadrive", "MD", "Mega Drive / Genesis", SystemShape.PAD_ROUND),
     SystemBadge("mastersystem", "SMS", "Master System", SystemShape.PAD),

@@ -50,6 +50,14 @@ sealed interface EmulatorLaunch {
         val extra: String,
         override val extensions: Set<String>? = null,
     ) : EmulatorLaunch
+
+    /** A title ID sent to an emulator activity in a string extra (ARMSX3's installed-game frontend launch). */
+    data class TitleId(
+        override val packageName: String,
+        val activity: String,
+        val extra: String,
+        override val extensions: Set<String>? = null,
+    ) : EmulatorLaunch
 }
 
 /** A console the ROMs folder can hold: its ES-DE folder names, file types and the emulators that play it, best first. */
@@ -78,6 +86,12 @@ object Emulation {
     private val MELONDS = EmulatorLaunch.Saf("me.magnum.melonds", "me.magnum.melonds.ui.emulator.EmulatorActivity", "me.magnum.melonds.LAUNCH_ROM", "uri")
     private val FLYCAST = EmulatorLaunch.Saf("com.flycast.emulator", "com.flycast.emulator.MainActivity")
     private val AZAHAR = EmulatorLaunch.Saf("org.azahar_emu.azahar", "org.citra.citra_emu.activities.EmulationActivity")
+    private val ARMSX3 = listOf("com.armsx3", "com.armsx3.play").flatMap { packageName ->
+        listOf(
+            EmulatorLaunch.Saf(packageName, "com.armsx2.Main", Intent.ACTION_VIEW, "path", extensions = setOf("iso")),
+            EmulatorLaunch.TitleId(packageName, "com.armsx2.Main", "title_id", setOf("ps3")),
+        )
+    }
 
     // Switch games as native ports (android/FRONTENDS.md, peanuts/docs/LAUNCHERS.md): the exported `<package>.Launch` alias
     // takes the `.nup` (or Peanuts' `.nutshell` entry) by its path in the extra `game`; Peanuts reads both, Banana only `.nup`
@@ -120,6 +134,7 @@ object Emulation {
         EmuSystem("wii", "Wii", setOf("wii"), setOf("iso", "wbfs", "wad", "rvz"), DOLPHIN, setOf("wii")),
         EmuSystem("psx", "PlayStation", setOf("psx", "ps1", "playstation"), setOf("chd", "cue", "pbp", "m3u", "ccd", "iso", "img"), listOf(DUCKSTATION) + retroArch("swanstation"), setOf("ps")),
         EmuSystem("ps2", "PlayStation 2", setOf("ps2"), setOf("chd", "iso", "cso", "gz"), listOf(NETHERSX2), setOf("ps2")),
+        EmuSystem("ps3", "PlayStation 3", setOf("ps3", "playstation3"), setOf("iso", "ps3"), ARMSX3, setOf("ps3")),
         EmuSystem("psp", "PSP", setOf("psp"), setOf("iso", "cso", "pbp", "chd"), PPSSPP + retroArch("ppsspp"), setOf("psp")),
         EmuSystem("megadrive", "Mega Drive", setOf("megadrive", "genesis"), setOf("md", "gen", "smd", "bin"), retroArch("genesis_plus_gx"), setOf("genesis-slash-megadrive")),
         EmuSystem("mastersystem", "Master System", setOf("mastersystem", "sms"), setOf("sms"), retroArch("genesis_plus_gx"), setOf("sms")),
@@ -186,6 +201,15 @@ object Emulation {
         return cleaned.ifEmpty { base }
     }
 
+    /** The PS3 title ID stored in an ARMSX3 `.ps3` frontend file (bare or `[title_id]`-tagged). */
+    fun ps3TitleId(content: String): String? {
+        val id = content.trim()
+            .replace(Regex("^\\[title_id]\\s*", RegexOption.IGNORE_CASE), "")
+            .replace("-", "")
+            .uppercase()
+        return id.takeIf { Regex("^[A-Z]{4}[0-9]{5}$").matches(it) }
+    }
+
     /** The first emulator for [system] that's installed, or null. */
     fun installedEmulator(system: EmuSystem, packageManager: PackageManager): EmulatorLaunch? =
         emulatorsOf(system).firstOrNull { Integrations.isInstalled(packageManager, it.packageName) }
@@ -239,6 +263,7 @@ object Emulation {
         packageName == "me.magnum.melonds" -> "melonDS"
         packageName == "com.flycast.emulator" -> "Flycast"
         packageName == "org.azahar_emu.azahar" -> "Azahar"
+        packageName == "com.armsx3" || packageName == "com.armsx3.play" -> "ARMSX3"
         packageName == PEANUTS_NATIVE -> "Peanuts Native"
         packageName == BANANA_NATIVE -> "Banana Native"
         packageName == EDEN -> "Eden"
@@ -270,7 +295,7 @@ object Emulation {
     }
 
     /** The launch intent for a ROM: its document [uri] (Lumen holds read access to the folder) and [documentId]. */
-    fun intent(emulator: EmulatorLaunch, uri: Uri, documentId: String, title: String): Intent = when (emulator) {
+    fun intent(emulator: EmulatorLaunch, uri: Uri, documentId: String, title: String, titleId: String? = null): Intent = when (emulator) {
         is EmulatorLaunch.RetroArch -> {
             val path = requireNotNull(storagePath(documentId)) { "$title isn't on this device's storage, so RetroArch can't open it" }
             Intent(Intent.ACTION_MAIN)
@@ -293,6 +318,12 @@ object Emulation {
             // every version reads (seen on the device: a Peanuts build without .nutshell support took the entry for a dump)
             nutshellTitleId(path)?.let { intent.putExtra("title_id", it) }
             intent
+        }
+        is EmulatorLaunch.TitleId -> {
+            val id = requireNotNull(titleId?.let(::ps3TitleId)) { "$title has no valid PS3 title ID for ${emulatorName(emulator.packageName)}" }
+            Intent(Intent.ACTION_MAIN)
+                .setComponent(ComponentName(emulator.packageName, emulator.activity))
+                .putExtra(emulator.extra, id)
         }
         is EmulatorLaunch.Saf -> {
             val intent = Intent(emulator.action).setComponent(ComponentName(emulator.packageName, emulator.activity))
@@ -317,6 +348,7 @@ object Emulation {
     const val EXTRA_SYSTEM = "system"
     const val EXTRA_DOCUMENT_ID = "document_id"
     const val EXTRA_DOCUMENT_URI = "document_uri"
+    const val EXTRA_TITLE_ID = "title_id"
 
     /** The emulator package the game was given at discovery (its choice, the system's, or the first installed). */
     const val EXTRA_EMULATOR = "emulator"
@@ -352,13 +384,33 @@ class EmulationSource(
         // a folder inside another one picked too is read once
         val games = trees.flatMap { tree ->
             scan(tree.rootId) { tree.children(it, LABEL) }.map { (system, doc) ->
-                entry(system, doc.id, doc.name, tree.documentUri(doc.id).toString(), choices, isInstalled)
+                val uri = tree.documentUri(doc.id)
+                val titleId = if (system.id == "ps3" && doc.name.endsWith(".ps3", ignoreCase = true)) {
+                    readPs3TitleId(uri)
+                } else {
+                    null
+                }
+                entry(system, doc.id, doc.name, uri.toString(), choices, isInstalled, titleId)
             }
         }.distinctBy { it.id }
         val local = games.groupBy({ it.launchExtras[Emulation.EXTRA_SYSTEM].orEmpty() }) {
             Emulation.fileNameOf(it.launchExtras[Emulation.EXTRA_DOCUMENT_ID]).orEmpty().lowercase()
         }.mapValues { it.value.toSet() }
         return games + serverGames(local)
+    }
+
+    private fun readPs3TitleId(uri: Uri): String? {
+        val input = context.contentResolver.openInputStream(uri) ?: return null
+        return input.bufferedReader().use { reader ->
+            val content = buildString {
+                while (length < 64) {
+                    val character = reader.read()
+                    if (character < 0 || character == '\n'.code) break
+                    append(character.toChar())
+                }
+            }
+            Emulation.ps3TitleId(content)
+        }
     }
 
     companion object {
@@ -402,6 +454,7 @@ class EmulationSource(
             documentUri: String,
             choices: EmulatorChoices,
             isInstalled: (String) -> Boolean,
+            titleId: String? = null,
         ): DiscoveredGame {
             val id = GameIds.rom(system.id, documentId)
             val emulator = Emulation.resolveEmulator(system, isInstalled, choices.games[id], choices.systems[system.id], fileName)
@@ -416,6 +469,9 @@ class EmulationSource(
                     put(Emulation.EXTRA_DOCUMENT_ID, documentId)
                     put(Emulation.EXTRA_DOCUMENT_URI, documentUri)
                     emulator?.let { put(Emulation.EXTRA_EMULATOR, it.packageName) }
+                    if (system.id == "ps3" && fileName.endsWith(".ps3", ignoreCase = true)) {
+                        Emulation.ps3TitleId(titleId.orEmpty())?.let { put(Emulation.EXTRA_TITLE_ID, it) }
+                    }
                 },
                 // no emulator for it yet: Play says which one to install
                 installState = if (emulator != null) InstallState.INSTALLED else InstallState.UNKNOWN,

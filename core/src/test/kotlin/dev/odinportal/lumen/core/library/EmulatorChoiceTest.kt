@@ -3,6 +3,7 @@ package dev.odinportal.lumen.core.library
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Which emulator a ROM plays in: its own choice, then its system's, then the first installed. */
@@ -31,6 +32,34 @@ class EmulatorChoiceTest {
         // PPSSPP doesn't play PlayStation games
         assertEquals(duck, Emulation.resolveEmulator(psx, installed(duck, "org.ppsspp.ppsspp"), gameChoice = "org.ppsspp.ppsspp")?.packageName)
         assertNull(Emulation.resolveEmulator(psx, installed(), gameChoice = duck))
+    }
+
+    @Test
+    fun ps3AndArmsx3SupportDiscImagesAndExportedTitleIds() {
+        val ps3 = Emulation.system("ps3")!!
+        assertEquals(ps3, Emulation.systemForFolder("PlayStation 3"))
+        assertEquals(ps3, Emulation.systemForFile("Gran Turismo.ps3"))
+        assertNull(Emulation.systemForFile("Gran Turismo.iso"))
+        assertTrue(Emulation.isGameFile(ps3, "Gran Turismo.iso"))
+        assertEquals("BLUS30443", Emulation.ps3TitleId("BLUS30443"))
+        assertEquals("BLUS30443", Emulation.ps3TitleId("[title_id] blus-30443"))
+        assertNull(Emulation.ps3TitleId("not a title id"))
+
+        assertEquals(
+            "com.armsx3",
+            Emulation.resolveEmulator(ps3, installed("com.armsx3"), fileName = "Gran Turismo.iso")?.packageName,
+        )
+        assertEquals(
+            "com.armsx3.play",
+            Emulation.resolveEmulator(ps3, installed("com.armsx3.play"), fileName = "Gran Turismo.ps3")?.packageName,
+        )
+        assertEquals("ARMSX3", Emulation.emulatorName("com.armsx3.play"))
+
+        val game = EmulationSource.entry(
+            ps3, "primary:ROMs/ps3/Gran Turismo.ps3", "Gran Turismo.ps3", "content://x",
+            EmulatorChoices(), installed("com.armsx3"), titleId = "BLUS30443",
+        )
+        assertEquals("BLUS30443", game.launchExtras[Emulation.EXTRA_TITLE_ID])
     }
 
     @Test

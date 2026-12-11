@@ -232,6 +232,51 @@ class LaunchIntentsTest {
         assertEquals("com.retroarch.aarch64", LaunchIntents.build(rom, app.packageManager).component?.packageName)
     }
 
+    @Test
+    fun armsx3OpensAnExportedPs3GameByTitleId() {
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).installPackage(PackageInfo().apply { packageName = "com.armsx3" })
+        val game = game(
+            GameSource.EMULATION,
+            "com.armsx3",
+            extras = mapOf(
+                Emulation.EXTRA_SYSTEM to "ps3",
+                Emulation.EXTRA_DOCUMENT_ID to "primary:ROMs/ps3/Uncharted.ps3",
+                Emulation.EXTRA_DOCUMENT_URI to "content://documents/Uncharted.ps3",
+                Emulation.EXTRA_TITLE_ID to "BLUS30443",
+            ),
+        )
+
+        val intent = LaunchIntents.build(game, app.packageManager)
+
+        assertEquals(Intent.ACTION_MAIN, intent.action)
+        assertEquals(ComponentName("com.armsx3", "com.armsx2.Main"), intent.component)
+        assertEquals("BLUS30443", intent.getStringExtra("title_id"))
+    }
+
+    @Test
+    fun armsx3OpensPs3IsoThroughItsPathExtraWithReadAccess() {
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).installPackage(PackageInfo().apply { packageName = "com.armsx3.play" })
+        val uri = "content://documents/Gran%20Turismo.iso"
+        val game = game(
+            GameSource.EMULATION,
+            "com.armsx3.play",
+            extras = mapOf(
+                Emulation.EXTRA_SYSTEM to "ps3",
+                Emulation.EXTRA_DOCUMENT_ID to "primary:ROMs/ps3/Gran Turismo.iso",
+                Emulation.EXTRA_DOCUMENT_URI to uri,
+            ),
+        )
+
+        val intent = LaunchIntents.build(game, app.packageManager)
+
+        assertEquals(Intent.ACTION_VIEW, intent.action)
+        assertEquals(ComponentName("com.armsx3.play", "com.armsx2.Main"), intent.component)
+        assertEquals(uri, intent.getStringExtra("path"))
+        assertTrue(intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+    }
+
     /** Nova the Squirrel opened RetroArch on a black screen; a ROM Lumen can't read now fails with a reason instead. */
     @Test
     fun aRomThatIsGoneOrUnreadableFailsWithAReasonAndStartsNothing() {
