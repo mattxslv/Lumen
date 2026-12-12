@@ -146,4 +146,60 @@ class AppsScreenTest {
         assertEquals("never past the last row", 5, appsWindowStart(9, 7, 3, 8))
         assertEquals("fewer rows than the window", 0, appsWindowStart(0, 1, 3, 2))
     }
+
+    @Test
+    fun contextMenuOffersUninstallOnlyForUninstallableAppsAndConfirmsBeforeDeleting() {
+        start(2)
+        shell.systemActions.uninstallable = setOf("pkg.app1")
+        // Open context menu on App 1 (uninstallable)
+        press(KeyEvent.KEYCODE_BUTTON_SELECT)
+        compose.onNodeWithTag(APP_CONTEXT_MENU_TAG).assertExists()
+        compose.onNodeWithText("Uninstall").assertExists()
+        // Move to Uninstall (Pin, Add to games, App info, Uninstall)
+        press(KeyEvent.KEYCODE_DPAD_DOWN, 3)
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        // Confirmation dialog appears; confirm Yes (Right -> A)
+        compose.onNodeWithText("Uninstall App 1?").assertExists()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertEquals(listOf("pkg.app1"), shell.systemActions.uninstalled)
+
+        // Move to App 2 (system app: not uninstallable)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        press(KeyEvent.KEYCODE_BUTTON_SELECT)
+        compose.onNodeWithTag(APP_CONTEXT_MENU_TAG).assertExists()
+        compose.onNodeWithText("Uninstall").assertDoesNotExist()
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        compose.onNodeWithTag(APP_CONTEXT_MENU_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun pinnedShortcutAppearsInAppsAndContextMenuRemovesIt() {
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        shell = FakeShell(games = (1..3).map { fakeGame(it) }, scope = scope)
+        shell.preferences.setHomeMode(HomeMode.SPOTLIGHT)
+        shell.systemActions.apps = listOf(app(1))
+        shell.systemActions.shortcuts = listOf(
+            InstalledApp(label = "Zelda Shortcut", packageName = "com.emu", shortcutId = "zelda-1"),
+        )
+        controller = ShellController(shell.deps, startWithOnboarding = false)
+        router = InputRouter(scope, swapConfirmBack = { false })
+        router.sink = controller
+        compose.setContent { LumenShell(controller, systemReducedMotion = true) }
+        compose.waitForIdle()
+        compose.runOnUiThread { controller.navigate(Destination.Apps) }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("App 1").fetchSemanticsNodes().isNotEmpty() }
+
+        // Move right to Zelda Shortcut and open context menu
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.onNodeWithText("Zelda Shortcut").assertExists()
+        press(KeyEvent.KEYCODE_BUTTON_SELECT)
+        compose.onNodeWithText("Remove shortcut").assertExists()
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        compose.onNodeWithText("Remove Zelda Shortcut?").assertExists()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertEquals(listOf("com.emu" to "zelda-1"), shell.systemActions.unpinnedShortcuts)
+    }
 }

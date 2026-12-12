@@ -489,6 +489,18 @@ interface SystemActions {
     /** Every app with a launcher screen except Lumen, by name. Reads the package manager: call it off the main thread. */
     fun installedApps(): List<InstalledApp>
 
+    /** Every Android home-screen shortcut pinned to Lumen. Reads LauncherApps: call it off the main thread. */
+    fun pinnedShortcuts(): List<InstalledApp> = emptyList()
+
+    /** Opens a pinned shortcut; false when the shortcut is gone or Android refuses it. */
+    fun openShortcut(packageName: String, shortcutId: String): Boolean = false
+
+    /** Unpins a shortcut from Lumen; false when Lumen is not the home app or Android refuses it. */
+    fun unpinShortcut(packageName: String, shortcutId: String): Boolean = false
+
+    /** Opens Android's App Info screen for [packageName]. */
+    fun openAppInfo(packageName: String): Boolean = false
+
     /** Whether [packageName] is installed and the user may uninstall it (not part of the system image). */
     fun canUninstall(packageName: String): Boolean
 
@@ -502,8 +514,20 @@ interface SystemActions {
     fun keepDownloadingAsleep(on: Boolean) = Unit
 }
 
-/** [category]: Android's ApplicationInfo.category for the app (-1: none given). */
-data class InstalledApp(val label: String, val packageName: String, val category: Int = -1)
+/**
+ * An entry in the All apps grid: either an installed app ([shortcutId] == null) or a pinned Android shortcut.
+ * [category]: Android's ApplicationInfo.category for an app (-1: none given).
+ */
+data class InstalledApp(
+    val label: String,
+    val packageName: String,
+    val category: Int = -1,
+    val shortcutId: String? = null,
+    val iconUri: String? = null,
+) {
+    val isShortcut: Boolean get() = shortcutId != null
+    val key: String get() = shortcutId?.let { "$packageName/$it" } ?: packageName
+}
 
 /** The user's optional SteamGridDB API key. Core stores it encrypted; it is never logged or shown back. */
 interface ArtworkKeys {

@@ -364,6 +364,28 @@ class AndroidSystemActions(private val context: Context) : SystemActions {
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
     }
 
+    override fun pinnedShortcuts(): List<InstalledApp> =
+        dev.odinportal.lumen.core.library.PinnedShortcuts.discover(context)
+            .mapNotNull { game ->
+                val id = dev.odinportal.lumen.core.library.PinnedShortcuts.shortcutId(game.launchExtras) ?: return@mapNotNull null
+                InstalledApp(
+                    label = game.title,
+                    packageName = game.packageName,
+                    shortcutId = id,
+                    iconUri = game.artwork.iconUri,
+                )
+            }
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+
+    override fun openShortcut(packageName: String, shortcutId: String): Boolean =
+        dev.odinportal.lumen.core.library.PinnedShortcuts.start(context, packageName, shortcutId, options = null)
+
+    override fun unpinShortcut(packageName: String, shortcutId: String): Boolean =
+        dev.odinportal.lumen.core.library.PinnedShortcuts.unpin(context, packageName, shortcutId)
+
+    override fun openAppInfo(packageName: String): Boolean =
+        open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+
     override fun openApp(packageName: String): Boolean {
         val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return false
         return open(intent)
