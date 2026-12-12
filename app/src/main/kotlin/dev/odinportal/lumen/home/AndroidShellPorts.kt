@@ -353,6 +353,9 @@ class AndroidSystemActions(private val context: Context) : SystemActions {
 
     override fun openHomeSettings(): Boolean = open(Intent(Settings.ACTION_HOME_SETTINGS))
 
+    override fun openAppInfo(packageName: String): Boolean =
+        open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+
     override fun hasApp(packageName: String): Boolean = context.packageManager.getLaunchIntentForPackage(packageName) != null
 
     override fun installedApps(): List<InstalledApp> {

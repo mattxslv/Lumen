@@ -88,7 +88,7 @@ internal const val GAMENATIVE_SYNC_OPTIONAL = "Lumen finds the games you install
 /** GameNative signed out of Steam with no games: its Frontend Sync folder is the way in. */
 internal const val GAMENATIVE_NEEDS_SYNC = "Sign in to Steam, or allow folder access to use GameNative's Frontend Sync."
 
-internal const val ROMS_LAYOUT = "One folder per system inside (nes, snes, gba, psx…), as in ES-DE."
+internal const val ROMS_LAYOUT = "One folder per system inside (nes, snes, gba, psx…), or Bannerlator's exported .desktop shortcuts."
 
 /** A source's folder, to choose or clear by hand from its panel. */
 private class FolderRow(val key: String, val label: String, val folder: String?, val choose: () -> Unit, val clear: () -> Unit)
@@ -513,7 +513,7 @@ private fun extraRomsCard(controller: ShellController, folder: String, state: Ro
     )
 }
 
-internal const val ROMS_EXTRA_ABOUT = "Read with the ROMs folder: a folder per system, or one system's own folder."
+internal const val ROMS_EXTRA_ABOUT = "Read with the ROMs folder: a system folder, or Bannerlator's exported .desktop shortcuts."
 
 private fun exportCard(
     controller: ShellController,

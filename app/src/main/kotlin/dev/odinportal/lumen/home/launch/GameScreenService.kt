@@ -32,14 +32,13 @@ import java.time.ZoneId
 /**
  * Tells the launch cover when the game it covers is on screen. Android shows no app another app's screen, so this is an
  * accessibility service the user turns on once. It only looks while a launch is being watched ([GameScreenWatch]);
- * otherwise every event is dropped unread, and controller keys reach it only while a cover is up ([keyHandler]).
+ * otherwise every event is dropped unread. While enabled, it also handles media volume keys and shows Lumen's volume HUD.
  *
  * It also gives Lumen Selene's Guide button (D-1): while a game Lumen started is in front, Home twice opens Lumen over it
  * and pauses it ([GamePause]); one Home is the system's, sent once the double-press window has passed. The Guide button
  * (BUTTON_MODE) does the same in one press, as Selene's Guide does. While the game is paused, the next Home or Guide
  * press goes back to it. Home held opens the quick panel over the running game (ADR-0020), which takes the controller
- * until it closes. Every other key passes through untouched, and keys reach the service only while a game Lumen started
- * is open ([GameKeys] decides).
+ * until it closes. Non-volume keys keep their existing routing and otherwise pass through untouched ([GameKeys]).
  */
 class GameScreenService : AccessibilityService() {
     private val main = Handler(Looper.getMainLooper())
@@ -137,6 +136,7 @@ class GameScreenService : AccessibilityService() {
     }
     private val keys: GameKeys = GameKeys(SystemClock::uptimeMillis, keyHost)
     private val keyTick: Runnable = Runnable { keys.tick() }
+    private var gameKeysEnabled = false
 
     private val quickRoot: QuickRoot by lazy { LumenApp.graph(this).let { QuickRoot(it.mainScope, it.privilegedGateway) } }
 
@@ -180,6 +180,8 @@ class GameScreenService : AccessibilityService() {
     }
 
     private val toast: OverlayToast by lazy { OverlayToast(this, LumenApp.graph(this).uiSettings) }
+    private var volumeHud: OverlayVolumeHud? = null
+    private var volumeKeyRepeater: VolumeKeyRepeater? = null
 
     private val quickScreenshot: QuickScreenshot by lazy {
         val graph = LumenApp.graph(this)
@@ -269,6 +271,8 @@ class GameScreenService : AccessibilityService() {
         main.removeCallbacks(keyTick)
         quickPanel.removeNow()
         toast.removeNow()
+        volumeKeyRepeater?.cancel()
+        volumeHud?.removeNow()
         perfOverlay.stop()
         if (connected === this) {
             connected = null
@@ -417,11 +421,44 @@ class GameScreenService : AccessibilityService() {
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
-        if (keys.onKey(code, event.action, event.repeatCount)) return true
+        if (gameKeysEnabled && keys.onKey(code, event.action, event.repeatCount)) return true
+        CoverVolume.actionFor(code)?.let { action -> return handleVolumeKey(action, event.action, event.repeatCount) }
+        if (!gameKeysEnabled) return false
         // Home and Guide are never the cover's: they may pause the game, or are the system's
         if (code == KeyEvent.KEYCODE_HOME || code == KeyEvent.KEYCODE_BUTTON_MODE) return false
         keyHandler?.let { return it(event) }
         return false
+    }
+
+    private fun handleVolumeKey(action: VolumeKeyAction, eventAction: Int, repeatCount: Int): Boolean {
+        if (eventAction == KeyEvent.ACTION_UP) {
+            volumeKeyRepeater?.onKey(action, eventAction, repeatCount)
+            return true
+        }
+        if (eventAction != KeyEvent.ACTION_DOWN) return true
+        if (getSystemService(AudioManager::class.java) == null) return false
+        val repeater = volumeKeyRepeater ?: VolumeKeyRepeater(
+            schedule = { task, delay -> main.postDelayed(task, delay) },
+            cancelCallback = { task -> main.removeCallbacks(task) },
+            adjust = ::adjustMediaVolume,
+        ).also { volumeKeyRepeater = it }
+        repeater.onKey(action, eventAction, repeatCount)
+        return true
+    }
+
+    private fun adjustMediaVolume(action: VolumeKeyAction) {
+        val audio = getSystemService(AudioManager::class.java) ?: return
+        val stream = AudioManager.STREAM_MUSIC
+        val adjustment = when (action) {
+            VolumeKeyAction.RAISE -> AudioManager.ADJUST_RAISE
+            VolumeKeyAction.LOWER -> AudioManager.ADJUST_LOWER
+            VolumeKeyAction.TOGGLE_MUTE -> AudioManager.ADJUST_TOGGLE_MUTE
+        }
+        audio.adjustStreamVolume(stream, adjustment, 0)
+        val volume = audio.getStreamVolume(stream)
+        val shown = (volumeHud ?: OverlayVolumeHud(this, LumenApp.graph(this).uiSettings).also { volumeHud = it })
+            .show(volume, audio.getStreamMaxVolume(stream), audio.isStreamMute(stream) || volume == 0)
+        if (!shown) audio.setStreamVolume(stream, volume, AudioManager.FLAG_SHOW_UI)
     }
 
     /**
@@ -472,18 +509,15 @@ class GameScreenService : AccessibilityService() {
      * and a stale decision sent the second double-Home to the system home.
      */
     private fun applyKeyFilter() {
-        // and with Lumen in front, for Home held there (Quick settings over Lumen); Home never reaches an app otherwise
-        filterKeys(keyHandler != null || gamePause.game != null || lumenStarted || currentTop() == packageName)
+        // Filtering stays active globally for volume, but the prior game-key routing remains limited to its old states.
+        gameKeysEnabled = keyHandler != null || gamePause.game != null || lumenStarted || currentTop() == packageName
+        filterKeys()
     }
 
-    /** Keys pass through Lumen only while a cover is up or a game Lumen started is open. */
-    private fun filterKeys(on: Boolean) {
+    /** Requests hardware key events while enabled so volume keys can be replaced; unhandled keys still pass through. */
+    private fun filterKeys() {
         val info = serviceInfo ?: return
-        val flags = if (on) {
-            info.flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
-        } else {
-            info.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS.inv()
-        }
+        val flags = info.flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
         if (flags == info.flags) return
         info.flags = flags
         serviceInfo = info

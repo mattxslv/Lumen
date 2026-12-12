@@ -122,10 +122,10 @@ data class ArtBookEntry(
 internal object ArtBookAssets {
     const val DIR = "artbook"
 
-    /** Lumen's consoles ([dev.odinportal.lumen.core.library.Emulation.systems] ids) to the theme's system names. */
+    /** Lumen's emulator platforms ([dev.odinportal.lumen.core.library.Emulation.systems] ids) to the theme's names. */
     val SYSTEMS: Map<String, String> = mapOf(
-        "nes" to "nes", "snes" to "snes", "n64" to "n64", "gb" to "gb", "gbc" to "gbc", "gba" to "gba", "nds" to "nds",
-        "switch" to "switch", "n3ds" to "n3ds", "gc" to "gc", "wii" to "wii", "psx" to "psx", "ps2" to "ps2", "psp" to "psp",
+        "windows" to "windows", "nes" to "nes", "snes" to "snes", "n64" to "n64", "gb" to "gb", "gbc" to "gbc", "gba" to "gba", "nds" to "nds",
+        "switch" to "switch", "n3ds" to "n3ds", "gc" to "gc", "wii" to "wii", "psx" to "psx", "ps2" to "ps2", "ps3" to DEFAULT, "psp" to "psp",
         "megadrive" to "megadrive", "mastersystem" to "mastersystem", "gamegear" to "gamegear", "segacd" to "segacd",
         "dreamcast" to "dreamcast", "pcengine" to "pcengine", "atari2600" to "atari2600", "arcade" to "arcade",
         "ngp" to "ngp", "wonderswan" to "wonderswan",

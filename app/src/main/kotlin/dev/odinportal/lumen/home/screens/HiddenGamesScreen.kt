@@ -39,7 +39,7 @@ fun HiddenGamesScreen(controller: ShellController, entry: BackStackEntry) {
 
     val items = buildList {
         if (hidden.isEmpty()) {
-            add(SettingsItem.Action(HiddenGamesKeys.EMPTY, "No hidden games", "Press Y on a game and turn Hidden on.", onActivate = null))
+            add(SettingsItem.Action(HiddenGamesKeys.EMPTY, "No hidden games or apps", "Hide a game or app from its options to list it here.", onActivate = null))
         }
         hidden.forEach { game ->
             add(
@@ -102,5 +102,5 @@ fun HiddenGamesScreen(controller: ShellController, entry: BackStackEntry) {
         ),
     )
 
-    SettingsScreenFrame(title = "Hidden games", items = items, focus = focus, listState = listState)
+    SettingsScreenFrame(title = "Hidden games and apps", items = items, focus = focus, listState = listState)
 }

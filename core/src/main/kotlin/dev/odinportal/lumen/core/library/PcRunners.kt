@@ -12,6 +12,7 @@ object PcRunners {
         "com.winlator" to "Winlator",
         "com.winlator.cmod" to "Winlator",
         "com.winlator.vanilla" to "Winlator",
+        "com.winlator.banner" to "Bannerlator",
         "banner.hub" to "BannerHub",
         "gamehub.lite" to "GameHub Lite",
         "com.xiaoji.egggame" to "GameHub",
@@ -22,5 +23,10 @@ object PcRunners {
 
     /** The runner package [game] is a shortcut of; null for anything else. */
     fun runnerOf(game: GameEntry): String? =
-        game.packageName.takeIf { PinnedShortcuts.shortcutId(game.launchExtras) != null && it in NAMES }
+        game.packageName.takeIf {
+            it in NAMES && (
+                PinnedShortcuts.shortcutId(game.launchExtras) != null ||
+                    game.source == GameSource.EMULATION && game.launchExtras[Emulation.EXTRA_SYSTEM] == "windows"
+                )
+        }
 }

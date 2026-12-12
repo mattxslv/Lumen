@@ -85,4 +85,20 @@ class GameCopiesTest {
         assertEquals("com.winlator.cmod", PcRunners.runnerOf(winlator))
         assertEquals(null, PcRunners.runnerOf(gameNative))
     }
+
+    @Test
+    fun bannerlatorExportedShortcutIsACopyOfItsPcGame() {
+        val bannerlator = game(
+            "rom:windows:primary:Winlator/Shortcuts/Elden Ring.desktop",
+            "Elden Ring",
+            GameSource.EMULATION,
+        ).copy(
+            packageName = "com.winlator.banner",
+            launchExtras = mapOf(Emulation.EXTRA_SYSTEM to "windows"),
+        )
+
+        assertEquals(listOf(gameNative.id, bannerlator.id), GameCopies.groups(listOf(gameNative, bannerlator)).single().map { it.id })
+        assertEquals("com.winlator.banner", PcRunners.runnerOf(bannerlator))
+        assertEquals("Bannerlator", PcRunners.name("com.winlator.banner"))
+    }
 }

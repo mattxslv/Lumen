@@ -122,7 +122,7 @@ class LibraryActionsTest {
         press(KeyEvent.KEYCODE_BUTTON_A)
         assertFalse(game("g3").isHidden)
         assertTrue(shell.library.games.value.any { it.id == "g3" })
-        compose.onNodeWithText("No hidden games").assertExists()
+        compose.onNodeWithText("No hidden games or apps").assertExists()
     }
 
     @Test

@@ -49,6 +49,7 @@ sealed interface EmulatorLaunch {
         val activity: String,
         val extra: String,
         override val extensions: Set<String>? = null,
+        val clearTask: Boolean = false,
     ) : EmulatorLaunch
 
     /** A title ID sent to an emulator activity in a string extra (ARMSX3's installed-game frontend launch). */
@@ -60,7 +61,7 @@ sealed interface EmulatorLaunch {
     ) : EmulatorLaunch
 }
 
-/** A console the ROMs folder can hold: its ES-DE folder names, file types and the emulators that play it, best first. */
+/** A platform the ROMs folder can hold: its ES-DE folder names, file types and the emulators that play it, best first. */
 data class EmuSystem(
     val id: String,
     val name: String,
@@ -86,6 +87,13 @@ object Emulation {
     private val MELONDS = EmulatorLaunch.Saf("me.magnum.melonds", "me.magnum.melonds.ui.emulator.EmulatorActivity", "me.magnum.melonds.LAUNCH_ROM", "uri")
     private val FLYCAST = EmulatorLaunch.Saf("com.flycast.emulator", "com.flycast.emulator.MainActivity")
     private val AZAHAR = EmulatorLaunch.Saf("org.azahar_emu.azahar", "org.citra.citra_emu.activities.EmulationActivity")
+    private val BANNERLATOR = EmulatorLaunch.Path(
+        "com.winlator.banner",
+        "com.winlator.star.XServerDisplayActivity",
+        "shortcut_path",
+        setOf("desktop"),
+        clearTask = true,
+    )
     private val ARMSX3 = listOf("com.armsx3", "com.armsx3.play").flatMap { packageName ->
         listOf(
             EmulatorLaunch.Saf(packageName, "com.armsx2.Main", Intent.ACTION_VIEW, "path", extensions = setOf("iso")),
@@ -120,6 +128,7 @@ object Emulation {
     private val KENJI = EmulatorLaunch.Saf(KENJI_NX, "$KENJI_NX.MainActivity", "org.kenjinx.android.LAUNCH_GAME", "bootPath", extensions = setOf("nsp", "xci"))
 
     val systems: List<EmuSystem> = listOf(
+        EmuSystem("windows", "Windows PC", setOf("windows", "winlator", "bannerlator"), setOf("desktop"), listOf(BANNERLATOR)),
         EmuSystem("nes", "NES", setOf("nes", "famicom"), setOf("nes", "fds", "unf", "unif"), retroArch("fceumm"), setOf("nes")),
         EmuSystem("snes", "SNES", setOf("snes", "sfc", "superfamicom"), setOf("sfc", "smc", "swc", "fig", "bs"), retroArch("snes9x"), setOf("snes")),
         EmuSystem("n64", "Nintendo 64", setOf("n64"), setOf("n64", "z64", "v64"), retroArch("mupen64plus_next_gles3"), setOf("n64")),
@@ -263,6 +272,7 @@ object Emulation {
         packageName == "me.magnum.melonds" -> "melonDS"
         packageName == "com.flycast.emulator" -> "Flycast"
         packageName == "org.azahar_emu.azahar" -> "Azahar"
+        packageName == "com.winlator.banner" -> "Bannerlator"
         packageName == "com.armsx3" || packageName == "com.armsx3.play" -> "ARMSX3"
         packageName == PEANUTS_NATIVE -> "Peanuts Native"
         packageName == BANANA_NATIVE -> "Banana Native"
@@ -317,6 +327,7 @@ object Emulation {
             // a Peanuts frontend entry (`<name> [<title ID>].nutshell`) is a game already on its Home: its title ID too, which
             // every version reads (seen on the device: a Peanuts build without .nutshell support took the entry for a dump)
             nutshellTitleId(path)?.let { intent.putExtra("title_id", it) }
+            if (emulator.clearTask) intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             intent
         }
         is EmulatorLaunch.TitleId -> {
@@ -356,8 +367,9 @@ object Emulation {
 
 /**
  * Games in the ROMs folder the user picked and any other folders added for ROMs (ES-DE's layout: a folder per system,
- * `nes/`, `snes/`, `psx/`...; files in subfolders of a system folder count too, two levels down; see [scan]). Each plays in the emulator the player chose for it or its
- * system ([choicesProvider]), else the first installed one for its system.
+ * `nes/`, `snes/`, `psx/`...; files in subfolders of a system folder count too, two levels down; see [scan]). Exported
+ * Bannerlator `.desktop` shortcuts are treated as Windows PC games. Each plays in the emulator the player chose for it
+ * or its system ([choicesProvider]), else the first installed one for its system.
  */
 class EmulationSource(
     private val context: android.content.Context,

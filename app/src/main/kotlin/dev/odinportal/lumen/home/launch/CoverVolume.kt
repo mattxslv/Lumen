@@ -35,9 +35,7 @@ import dev.odinportal.lumen.home.ui.LumenIconImage
 import kotlinx.coroutines.delay
 
 /**
- * The media volume as the launch cover shows it. The cover is an accessibility overlay, which Android draws above its own
- * volume panel, so the panel can't be seen while the cover is up: the cover passes the volume keys on to the system and
- * shows the new level itself for [SHOWN_MS]. Main thread only.
+ * The media volume indicator used by Lumen's system-wide accessibility overlay. Main thread only.
  */
 class CoverVolume {
     /** 0..1, 0 when muted. */
@@ -61,13 +59,24 @@ class CoverVolume {
         const val FADE_IN_MS = 120
         const val FADE_OUT_MS = 250
 
-        /** Keys the cover leaves to the system: volume and power work as always behind it. */
-        private val SYSTEM_KEYS = GameKeys.SYSTEM_KEYS - KeyEvent.KEYCODE_APP_SWITCH
+        /** Keys the launch cover leaves to Android; volume is handled by Lumen while the service is enabled. */
+        private val SYSTEM_KEYS = GameKeys.SYSTEM_KEYS - setOf(
+            KeyEvent.KEYCODE_VOLUME_UP,
+            KeyEvent.KEYCODE_VOLUME_DOWN,
+            KeyEvent.KEYCODE_VOLUME_MUTE,
+            KeyEvent.KEYCODE_APP_SWITCH,
+        )
 
         fun passesToSystem(keyCode: Int): Boolean = keyCode in SYSTEM_KEYS
 
-        fun isVolumeKey(keyCode: Int): Boolean =
-            keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_MUTE
+        internal fun actionFor(keyCode: Int): VolumeKeyAction? = when (keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> VolumeKeyAction.RAISE
+            KeyEvent.KEYCODE_VOLUME_DOWN -> VolumeKeyAction.LOWER
+            KeyEvent.KEYCODE_VOLUME_MUTE -> VolumeKeyAction.TOGGLE_MUTE
+            else -> null
+        }
+
+        fun isVolumeKey(keyCode: Int): Boolean = actionFor(keyCode) != null
     }
 }
 
@@ -125,5 +134,7 @@ fun CoverVolumeIndicator(volume: CoverVolume, modifier: Modifier = Modifier) {
         }
     }
 }
+
+internal enum class VolumeKeyAction { RAISE, LOWER, TOGGLE_MUTE }
 
 internal const val COVER_VOLUME_TAG = "coverVolume"

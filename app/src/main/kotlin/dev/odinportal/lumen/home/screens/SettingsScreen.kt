@@ -973,7 +973,7 @@ fun SettingsScreen(controller: ShellController, entry: BackStackEntry) {
         ),
         SettingsItem.Action(
             key = SettingsKeys.HIDDEN_GAMES,
-            label = "Hidden games",
+            label = "Hidden games and apps",
             onActivate = { controller.navigate(Destination.HiddenGames) },
             // the removed games are put back from the same screen
             trailingText = (hiddenGames.size + removedGames.size).let { if (it == 0) "None" else it.toString() },

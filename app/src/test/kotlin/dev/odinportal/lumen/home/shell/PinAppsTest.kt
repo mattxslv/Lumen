@@ -131,4 +131,5 @@ class PinAppsTest {
         SharedPrefsShellPreferences(context).setPinnedApps(listOf(browserId, "android:b"))
         assertEquals(listOf(browserId, "android:b"), SharedPrefsShellPreferences(context).pinnedApps.value)
     }
+
 }

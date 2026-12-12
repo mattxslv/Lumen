@@ -5,7 +5,6 @@ import dev.odinportal.lumen.core.diagnostics.LumenLog
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
-import android.media.AudioManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -160,7 +159,6 @@ class OverlayLaunchCover(
                             reducedMotion = settings.reducedMotion,
                             onBlack = {},
                         )
-                        CoverVolumeIndicator(state.volume)
                     }
                 }
             }
@@ -213,25 +211,12 @@ class OverlayLaunchCover(
     private fun onKey(keyCode: Int, event: KeyEvent): Boolean {
         val current = shown ?: return false
         if (current.state.melting) return false
-        if (CoverVolume.passesToSystem(keyCode)) {
-            // the system's volume panel is drawn under the cover: the cover shows the level once the system has set it
-            if (CoverVolume.isVolumeKey(keyCode)) main.postDelayed({ if (shown === current) showVolume(current.state.volume) }, VOLUME_READ_DELAY_MS)
-            return false
-        }
+        if (CoverVolume.passesToSystem(keyCode)) return false
         // a press of B does nothing, as on a console; holding it lifts the cover (a dialog may be waiting behind it)
         if (CoverBackHold.isBack(keyCode, swapConfirmBack())) {
             current.backHold.onKey(event.action, event.repeatCount) { if (shown === current) reveal("B held") }
         }
         return true
-    }
-
-    private fun showVolume(volume: CoverVolume) {
-        val audio = context.getSystemService(AudioManager::class.java) ?: return
-        volume.show(
-            audio.getStreamVolume(AudioManager.STREAM_MUSIC),
-            audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
-            audio.isStreamMute(AudioManager.STREAM_MUSIC),
-        )
     }
 
     private fun remove() {
@@ -246,7 +231,6 @@ class OverlayLaunchCover(
 
     private class CoverState {
         var melting by mutableStateOf(false)
-        val volume = CoverVolume()
     }
 
     private inner class Shown(val view: View, val windowManager: WindowManager, val owner: OverlayOwner, val state: CoverState) {
@@ -282,9 +266,6 @@ class OverlayLaunchCover(
 
         /** Selene gives up after 45 s: a launcher or dialog may be waiting for the player. A safety net, not the trigger. */
         private const val GIVE_UP_MS = 45_000L
-
-        /** Android sets the volume a moment after the key reaches it; the level is read this long after (down and up). */
-        private const val VOLUME_READ_DELAY_MS = 60L
 
         /** Android binds a service turned back on within a moment; a launch waits no longer than this for it. */
         const val CONNECT_WAIT_MS = 1_500L

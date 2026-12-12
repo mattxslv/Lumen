@@ -68,6 +68,7 @@ fun platformShape(name: String, picked: String?): SystemShape =
 data class SystemBadge(val id: String, val short: String, val fullName: String, val shape: SystemShape)
 
 private val SYSTEM_BADGES = listOf(
+    SystemBadge("windows", "PC", "Windows PC", SystemShape.MONITOR),
     SystemBadge("nes", "NES", "Nintendo Entertainment System", SystemShape.PAD),
     SystemBadge("snes", "SNES", "Super Nintendo", SystemShape.PAD_ROUND),
     SystemBadge("n64", "N64", "Nintendo 64", SystemShape.PAD_ROUND),

@@ -28,5 +28,6 @@
         <package android:name="com.aure.clustertune" />
         <package android:name="com.armsx3" />
         <package android:name="com.armsx3.play" />
+        <package android:name="com.winlator.banner" />
     </queries>
 </manifest>

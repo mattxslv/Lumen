@@ -852,7 +852,7 @@ class ShellController(val deps: ShellDependencies, startWithOnboarding: Boolean)
             when (destination) {
                 // the game page and its options open with the panel sound; everything else with Confirm, the sound of
                 // opening a game in Achievements (user 2026-12-07: "use in the achievements more")
-                is Destination.Details, is Destination.GameOptions -> UiSound.OPEN_PANEL
+                is Destination.Details, is Destination.GameOptions, is Destination.AppOptions -> UiSound.OPEN_PANEL
                 else -> UiSound.CONFIRM
             },
         )
@@ -2647,12 +2647,12 @@ class ShellController(val deps: ShellDependencies, startWithOnboarding: Boolean)
         runLibraryAction("Couldn't rename ${game.title}") { deps.libraryActions.setCustomTitle(game.id, name) }
     }
 
-    /** Takes [game] out of the library (Game options > Remove from library); Settings > Hidden games puts it back. */
+    /** Takes [game] out of the library (Game options > Remove from library); Settings > Hidden games and apps puts it back. */
     fun removeFromLibrary(game: GameEntry) {
         runLibraryAction("Couldn't remove ${game.title}") { deps.libraryActions.setRemoved(game.id, true) }
     }
 
-    /** Puts a removed game back in the library (Settings > Hidden games). */
+    /** Puts a removed game back in the library (Settings > Hidden games and apps). */
     fun restoreToLibrary(game: GameEntry) {
         sounds.play(UiSound.CONFIRM)
         runLibraryAction("Couldn't restore ${game.title}") { deps.libraryActions.setRemoved(game.id, false) }
@@ -3054,6 +3054,33 @@ class ShellController(val deps: ShellDependencies, startWithOnboarding: Boolean)
     fun openApp(packageName: String, label: String) {
         sounds.play(UiSound.CONFIRM)
         if (!deps.systemActions.openApp(packageName)) showNotice(label, "Couldn't open", packageName = packageName)
+    }
+
+    fun openAppInfo(packageName: String, label: String) {
+        sounds.play(UiSound.CONFIRM)
+        if (!deps.systemActions.openAppInfo(packageName)) showNotice(label, "App info not available", packageName = packageName)
+    }
+
+    fun hideAppFromApps(packageName: String, label: String) {
+        sounds.play(UiSound.CONFIRM)
+        deps.scope.launch {
+            try {
+                val id = deps.libraryActions.addAppAsGame(packageName)
+                if (id == null) {
+                    showNotice(label, "Can't be opened", packageName = packageName)
+                    return@launch
+                }
+                deps.libraryActions.setHidden(id, true)
+                deps.preferences.pinnedApps.value.let { pinned ->
+                    if (id in pinned) deps.preferences.setPinnedApps(pinned - id)
+                }
+                showNotice(label, "Hidden", NoticeKind.DONE, packageName = packageName)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                showNotice("Couldn't hide $label", "")
+            }
+        }
     }
 
     companion object {

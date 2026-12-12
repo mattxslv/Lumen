@@ -73,4 +73,15 @@ class RomScanTest {
             scan("primary:ROMs", tree),
         )
     }
+
+    @Test
+    fun bannerlatorDesktopShortcutsAreScannedFromTheirExportFolder() {
+        val tree = mapOf(
+            "primary:Winlator/Shortcuts" to listOf(file("primary:Winlator/Shortcuts/Elden Ring.desktop")),
+        )
+        assertEquals(
+            listOf("windows" to "Elden Ring.desktop"),
+            scan("primary:Winlator/Shortcuts", tree),
+        )
+    }
 }

@@ -47,6 +47,7 @@ class AppsScreenTest {
         shell = FakeShell(games = (1..3).map { fakeGame(it) }, scope = scope)
         shell.preferences.setHomeMode(HomeMode.SPOTLIGHT)
         shell.systemActions.apps = (1..count).map(::app)
+        shell.library.openableApps += (1..count).map { "pkg.app$it" }
         controller = ShellController(shell.deps, startWithOnboarding = false)
         router = InputRouter(scope, swapConfirmBack = { false })
         router.sink = controller
@@ -117,6 +118,34 @@ class AppsScreenTest {
         assertEquals(listOf("pkg.app6"), shell.systemActions.openedApps)
         press(KeyEvent.KEYCODE_BUTTON_B)
         assertEquals(Destination.Home, controller.navigator.current.destination)
+    }
+
+    @Test
+    fun appOptionsOpenAndroidInfoAndHideAnyAppInTheHiddenGamesList() {
+        start(3)
+        press(KeyEvent.KEYCODE_BUTTON_SELECT)
+        compose.onNodeWithText("App info").assertExists()
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertEquals(listOf("pkg.app1"), shell.systemActions.appInfoOpened)
+        press(KeyEvent.KEYCODE_BUTTON_B)
+
+        press(KeyEvent.KEYCODE_BUTTON_SELECT)
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Hidden").assertExists()
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertEquals(
+            listOf(dev.odinportal.lumen.core.library.GameIds.android("pkg.app1")),
+            shell.deps.libraryActions.hiddenGames.value.map { it.id },
+        )
+        compose.onNodeWithTag(appTileTag("pkg.app1")).assertDoesNotExist()
+
+        compose.runOnUiThread { controller.navigate(Destination.HiddenGames) }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("pkg.app1").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("pkg.app1").assertExists()
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        assertTrue(shell.deps.libraryActions.hiddenGames.value.isEmpty())
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        compose.onNodeWithTag(appTileTag("pkg.app1")).assertExists()
     }
 
     @Test

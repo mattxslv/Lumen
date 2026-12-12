@@ -12,6 +12,9 @@ sealed interface Destination {
     data class Viewer(val gameId: String, val index: Int) : Destination
     data object Settings : Destination
 
+    /** One installed app's actions, opened from Apps. */
+    data class AppOptions(val packageName: String, val label: String) : Destination
+
     /** Entering the optional SteamGridDB key, from Settings > Artwork. */
     data object SteamGridDbKey : Destination
 
