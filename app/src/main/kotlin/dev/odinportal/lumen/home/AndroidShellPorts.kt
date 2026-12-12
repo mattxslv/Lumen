@@ -369,6 +369,13 @@ class AndroidSystemActions(private val context: Context) : SystemActions {
         return open(intent)
     }
 
+    override fun openLiveWallpaperPicker(): Boolean {
+        val component = android.content.ComponentName(context, dev.odinportal.lumen.home.ui.LumenBackdropWallpaperService::class.java)
+        val direct = Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
+            .putExtra(android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, component)
+        return open(direct) || open(Intent(android.app.WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
+    }
+
     override fun canUninstall(packageName: String): Boolean = try {
         val info = context.packageManager.getApplicationInfo(packageName, 0)
         info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM == 0

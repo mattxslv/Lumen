@@ -119,7 +119,7 @@ val SETTINGS_LAYOUT: Map<SettingsGroup, List<SettingsSection>> = linkedMapOf(
         ),
     ),
     SettingsGroup.LOOK to listOf(
-        SettingsSection("Theme and wallpaper", listOf("theme", "wallpaper_picture", "wallpapers_folder", "wallpapers_clear", "shuffle_wallpapers", "oled_black")),
+        SettingsSection("Theme and wallpaper", listOf("theme", "wallpaper_picture", "wallpapers_folder", "wallpapers_clear", "shuffle_wallpapers", "lockscreen_wallpaper", "oled_black")),
         SettingsSection("Display", listOf("ui_size", "refresh_rate", SettingsKeys.SECOND_SCREEN, SettingsKeys.PARALLAX, SettingsKeys.PARALLAX_STRENGTH)),
         SettingsSection("Controls", listOf(SettingsKeys.HINTS_AUTO_HIDE)),
     ),

@@ -85,7 +85,7 @@ android {
     }
 
     androidResources {
-        noCompress += listOf("wav", "ogg")
+        noCompress += listOf("wav", "ogg", "mp4")
     }
 
     testOptions {

@@ -503,6 +503,16 @@ fun SettingsScreen(controller: ShellController, entry: BackStackEntry) {
             checked = settings.shuffleWallpapers,
             onToggle = { on -> controller.updateSettings { it.copy(shuffleWallpapers = on) } },
         ),
+        SettingsItem.Action(
+            key = "lockscreen_wallpaper",
+            label = "Lock screen wallpaper",
+            about = "Use Lumen's animated backdrop as Android's live wallpaper.",
+            onActivate = {
+                if (!controller.deps.systemActions.openLiveWallpaperPicker()) {
+                    controller.showNotice("Lock screen wallpaper", "Not supported on this device")
+                }
+            },
+        ),
         SettingsItem.Toggle(
             key = "reduced_motion",
             label = "Reduce motion",
