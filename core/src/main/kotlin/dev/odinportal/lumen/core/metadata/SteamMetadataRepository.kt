@@ -587,7 +587,7 @@ class SteamMetadataRepository(
         val source = ArtProcessor.decode(bytes, size.width, size.height) ?: return false
         val d = kind.derivative
         val out = if (d.fit) ArtProcessor.fitTo(source, d.width, d.height) else ArtProcessor.centerCropTo(source, d.width, d.height)
-        userFiles.dir(gameId).mkdirs()
+        userFiles.ensureDir(gameId)
         ArtProcessor.writeWebp(out, userFiles.file(gameId, kind), alpha = kind == ArtKind.LOGO)
         if (kind == ArtKind.BACKGROUND) {
             val blur = ArtProcessor.blurred(out, Derivative.HERO_BLUR.width, Derivative.HERO_BLUR.height, HERO_BLUR_RADIUS)
@@ -1711,7 +1711,7 @@ class SteamMetadataRepository(
         }
     }
 
-    private fun gameDir(gameId: String): File = File(artRoot, URLEncoder.encode(gameId, Charsets.UTF_8))
+    private fun gameDir(gameId: String): File = File(artRoot, artDirName(gameId))
 
     private suspend fun fetch(url: String, headers: Map<String, String> = emptyMap(), maxBytes: Int = MetadataHttp.MAX_JSON_BYTES): ByteArray {
         awaitRunnable()
