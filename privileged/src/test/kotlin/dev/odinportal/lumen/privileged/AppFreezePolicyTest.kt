@@ -98,6 +98,24 @@ class AppFreezePolicyTest {
         assertEquals(listOf("/system/bin/am", "unfreeze", "--sticky", "4321"), AppFreezePolicy.argv(4321, freeze = false))
     }
 
+    @Test
+    fun argvCandidatesTriesStickyThenPlainPid() {
+        assertEquals(
+            listOf(
+                listOf("/system/bin/am", "freeze", "--sticky", "4321"),
+                listOf("/system/bin/am", "freeze", "4321"),
+            ),
+            AppFreezePolicy.argvCandidates(4321, freeze = true),
+        )
+        assertEquals(
+            listOf(
+                listOf("/system/bin/am", "unfreeze", "--sticky", "4321"),
+                listOf("/system/bin/am", "unfreeze", "4321"),
+            ),
+            AppFreezePolicy.argvCandidates(4321, freeze = false),
+        )
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun argvRefusesANonPositivePid() {
         AppFreezePolicy.argv(0, freeze = true)
@@ -108,7 +126,10 @@ class AppFreezePolicyTest {
         assertEquals(FreezeResult.Done(2), AppFreezePolicy.decodeReply(2))
         assertEquals(FreezeResult.NotRunning, AppFreezePolicy.decodeReply(AppFreezePolicy.REPLY_NOT_RUNNING))
         assertEquals(FreezeResult.Refused, AppFreezePolicy.decodeReply(AppFreezePolicy.REPLY_REFUSED))
-        assertTrue(AppFreezePolicy.decodeReply(AppFreezePolicy.REPLY_FAILED) is FreezeResult.Failed)
+        val notFrozen = AppFreezePolicy.decodeReply(AppFreezePolicy.REPLY_NOT_FROZEN) as FreezeResult.Failed
+        assertFalse(notFrozen.mayBeFrozen)
+        val failed = AppFreezePolicy.decodeReply(AppFreezePolicy.REPLY_FAILED) as FreezeResult.Failed
+        assertTrue(failed.mayBeFrozen)
         assertTrue(AppFreezePolicy.decodeReply(-7) is FreezeResult.Failed)
     }
 }

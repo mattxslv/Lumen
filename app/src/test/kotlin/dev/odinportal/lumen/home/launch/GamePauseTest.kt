@@ -429,6 +429,38 @@ class GamePauseTest {
         assertEquals(1, requests)
     }
 
+    @Test
+    fun cleanFreezeFailureDoesNotBlockResume() = runTest {
+        gateway.freezeResult = FreezeResult.Failed("am freeze failed (not frozen)", mayBeFrozen = false)
+        gateway.unfreezeResult = FreezeResult.Failed("am unfreeze failed")
+        val pause = pause()
+        pause.watch("com.game", GameSource.ANDROID_NATIVE)
+        pause.pause()
+        advanceUntilIdle()
+        assertTrue(pause.paused.value)
+        assertTrue(audio.held)
+        assertEquals(emptySet<String>(), store.packages)
+
+        assertEquals(PauseResume.RESUMED, pause.resume())
+        assertFalse(pause.paused.value)
+        assertFalse(audio.held)
+        assertEquals(listOf("freeze com.game"), gateway.calls)
+    }
+
+    @Test
+    fun resumeReconnectsAndRetriesOnceWhenBackendDroppedWhilePaused() = runTest {
+        val pause = pause()
+        pause.watch("com.game", GameSource.EMULATION)
+        pause.pause()
+        advanceUntilIdle()
+
+        gateway.unfreezeResult = FreezeResult.Unavailable(PrivilegedState.NotRunning)
+        gateway.onReconnect = { gateway.unfreezeResult = FreezeResult.Done(1) }
+        assertEquals(PauseResume.RESUMED, pause.resume())
+        assertEquals(1, gateway.reconnects)
+        assertEquals(emptySet<String>(), store.packages)
+    }
+
     private inner class FakeFreezeGateway : PrivilegedGateway {
         override val state: StateFlow<PrivilegedState> =
             MutableStateFlow(PrivilegedState.Connected(ServiceInfo(2000, 1, "shizuku", 2)))
@@ -436,10 +468,16 @@ class GamePauseTest {
         var unfreezeResult: FreezeResult = FreezeResult.Done(1)
         val calls = mutableListOf<String>()
         var prepares = 0
+        var reconnects = 0
+        var onReconnect: () -> Unit = {}
         var permissionAsked = false
         var storedWhenFreezing: Set<String>? = null
 
         override fun start() = Unit
+        override fun reconnect() {
+            reconnects++
+            onReconnect()
+        }
         override fun requestPermission() = Unit
         override suspend fun readSnapshot(): DeviceSnapshot? = null
         override fun stop() = Unit
