@@ -90,6 +90,35 @@ object PinnedShortcuts {
         }
     }
 
+    /**
+     * Unpins the shortcut [id] of [packageName] from Lumen and deletes its cached icon.
+     * Requires Lumen to hold shortcut host permission (the active home app); returns false otherwise.
+     */
+    fun unpin(context: Context, packageName: String, id: String): Boolean {
+        val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return false
+        val user = Process.myUserHandle()
+        val unpinned = try {
+            if (!launcherApps.hasShortcutHostPermission()) return false
+            val query = LauncherApps.ShortcutQuery()
+                .setPackage(packageName)
+                .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
+            val remaining = launcherApps.getShortcuts(query, user)
+                .orEmpty()
+                .map { it.id }
+                .filter { it != id }
+            launcherApps.pinShortcuts(packageName, remaining, user)
+            true
+        } catch (_: SecurityException) {
+            false
+        } catch (_: IllegalStateException) {
+            false
+        }
+        if (unpinned) {
+            File(File(context.filesDir, ICON_DIR), hash("$packageName/$id") + ".png").delete()
+        }
+        return unpinned
+    }
+
     private fun hash(text: String): String =
         MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
 

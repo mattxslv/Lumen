@@ -683,6 +683,24 @@ class FakeSystemActions : SystemActions {
     override fun hasApp(packageName: String): Boolean = packageName in packages
     var apps: List<dev.odinportal.lumen.home.shell.InstalledApp> = emptyList()
     override fun installedApps(): List<dev.odinportal.lumen.home.shell.InstalledApp> = apps
+    var shortcuts: List<dev.odinportal.lumen.home.shell.InstalledApp> = emptyList()
+    override fun pinnedShortcuts(): List<dev.odinportal.lumen.home.shell.InstalledApp> = shortcuts
+    val openedShortcuts = mutableListOf<Pair<String, String>>()
+    override fun openShortcut(packageName: String, shortcutId: String): Boolean {
+        openedShortcuts += packageName to shortcutId
+        return true
+    }
+    val unpinnedShortcuts = mutableListOf<Pair<String, String>>()
+    override fun unpinShortcut(packageName: String, shortcutId: String): Boolean {
+        unpinnedShortcuts += packageName to shortcutId
+        shortcuts = shortcuts.filterNot { it.packageName == packageName && it.shortcutId == shortcutId }
+        return true
+    }
+    val openedAppInfo = mutableListOf<String>()
+    override fun openAppInfo(packageName: String): Boolean {
+        openedAppInfo += packageName
+        return true
+    }
     val openedApps = mutableListOf<String>()
     override fun openApp(packageName: String): Boolean {
         openedApps += packageName

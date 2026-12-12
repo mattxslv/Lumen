@@ -575,6 +575,7 @@ internal fun canUninstall(controller: ShellController, game: GameEntry): Boolean
 
 /** Selene's `AskRemove`: Keep it is the safe answer; once removed, back to the home (the game's pages are gone). */
 private fun askRemove(controller: ShellController, game: GameEntry) {
+    val shortcutId = dev.odinportal.lumen.core.library.PinnedShortcuts.shortcutId(game.launchExtras)
     controller.openDialog(
         ShellDialog(
             icon = LumenIcon.DELETE,
@@ -585,6 +586,9 @@ private fun askRemove(controller: ShellController, game: GameEntry) {
             warning = true,
             widthSu = ShellDialog.WIDTH,
             onYes = {
+                if (shortcutId != null) {
+                    controller.deps.systemActions.unpinShortcut(game.packageName, shortcutId)
+                }
                 controller.removeFromLibrary(game)
                 controller.navigator.popToRoot()
             },
@@ -595,11 +599,16 @@ private fun askRemove(controller: ShellController, game: GameEntry) {
 
 /**
  * Selene's "It leaves your library. The game itself stays installed; a library update may bring it back.", as Lumen
- * does it: a rescan doesn't, Hidden games does.
+ * does it: a rescan doesn't, Hidden games does. A pinned shortcut is unpinned from Android as well.
  */
-internal fun removeBody(game: GameEntry): String =
-    if (game.installState == InstallState.INSTALLED) "It stays installed, and Hidden games in Settings brings it back."
-    else "Hidden games in Settings brings it back."
+internal fun removeBody(game: GameEntry): String = when {
+    dev.odinportal.lumen.core.library.PinnedShortcuts.shortcutId(game.launchExtras) != null ->
+        "The shortcut is removed from Lumen."
+    game.installState == InstallState.INSTALLED ->
+        "It stays installed, and Hidden games in Settings brings it back."
+    else ->
+        "Hidden games in Settings brings it back."
+}
 
 /** Selene's `AskUninstall`, then Android's own uninstall confirmation; the library drops the game once it's gone. */
 private fun askUninstall(controller: ShellController, game: GameEntry) {

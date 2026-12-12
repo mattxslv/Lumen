@@ -21,6 +21,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -33,6 +36,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,8 +54,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.odinportal.lumen.home.images.LumenImages
 import dev.odinportal.lumen.home.input.InputAction
 import dev.odinportal.lumen.home.shell.BackStackEntry
@@ -59,36 +67,59 @@ import dev.odinportal.lumen.home.shell.Hint
 import dev.odinportal.lumen.home.shell.HintSet
 import dev.odinportal.lumen.home.shell.InstalledApp
 import dev.odinportal.lumen.home.shell.ShellController
+import dev.odinportal.lumen.home.shell.ShellDialog
 import dev.odinportal.lumen.home.sound.UiSound
 import dev.odinportal.lumen.home.theme.Lumen
 import dev.odinportal.lumen.home.theme.LumenEasing
+import dev.odinportal.lumen.home.theme.LumenShapes
 import dev.odinportal.lumen.home.theme.su
 import dev.odinportal.lumen.home.ui.ArtImage
-import dev.odinportal.lumen.home.ui.LText
 import dev.odinportal.lumen.home.ui.GlideLook
+import dev.odinportal.lumen.home.ui.LText
+import dev.odinportal.lumen.home.ui.LumenIcon
+import dev.odinportal.lumen.home.ui.LumenIconImage
+import dev.odinportal.lumen.home.ui.lumenGlassPanel
 import dev.odinportal.lumen.home.ui.glideHost
 import dev.odinportal.lumen.home.ui.glideTarget
 import dev.odinportal.lumen.home.ui.rememberGlideHighlight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
-import dev.odinportal.lumen.home.theme.LumenShapes
 
 /**
- * Every app on the device, from the menu's Apps, as a console's All apps page (user, 2026-12-05), with no header (user, 2026-12-07):
+ * Every app and pinned shortcut on the device, from the menu's Apps, as a console's All apps page:
  * square tiles five across, each filled with the app's own art; the focused tile grows a little, takes the ring and
- * shows the name. A opens an app, Y adds it to the games, View pins it to Home (or unpins it), B goes back.
+ * shows the name. A opens an item, Menu/View opens its options (pin, add to games, app info, uninstall / remove),
+ * X adds an app to games, Y searches, B goes back.
  */
 @Composable
 fun AppsScreen(controller: ShellController, entry: BackStackEntry) {
-    val apps by produceState<List<InstalledApp>?>(null) {
-        value = withContext(Dispatchers.IO) { controller.deps.systemActions.installedApps() }
+    var refreshTick by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        var seenResume = false
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (seenResume) refreshTick++ else seenResume = true
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val apps by produceState<List<InstalledApp>?>(null, refreshTick) {
+        value = withContext(Dispatchers.IO) {
+            val installed = controller.deps.systemActions.installedApps()
+            val shortcuts = controller.deps.systemActions.pinnedShortcuts()
+            if (shortcuts.isEmpty()) installed
+            else (installed + shortcuts).sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+        }
     }
     val all = apps.orEmpty()
     // categories from Android's own (user, 2026-12-07); a tab with no apps isn't shown
     val tabs = remember(all) { AppTab.entries.filter { tab -> tab == AppTab.ALL || all.any { tab.matches(it) } } }
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
-    val tab = tabs.getOrElse(tabIndex) { AppTab.ALL }
+    val safeTabIndex = tabIndex.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
+    val tab = tabs.getOrElse(safeTabIndex) { AppTab.ALL }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val searchField = rememberTextEntry(controller.onKeyboardToggled)
@@ -105,25 +136,129 @@ fun AppsScreen(controller: ShellController, entry: BackStackEntry) {
     val pinnedApps by controller.deps.preferences.pinnedApps.collectAsStateWithLifecycle()
     val gameIds = remember(games, hiddenGames) { games.mapTo(HashSet()) { it.id } + hiddenGames.filterNot { it.isRemoved }.map { it.id } }
     val focusedApp = list.getOrNull(focused)
-    val pinLabel = focusedApp?.let { appPinLabel(it.packageName, gameIds, pinnedApps) }
+    val pinLabel = focusedApp?.takeUnless { it.isShortcut }?.let { appPinLabel(it.packageName, gameIds, pinnedApps) }
+
+    var menuApp by remember { mutableStateOf<InstalledApp?>(null) }
+    var menuIndex by remember { mutableIntStateOf(0) }
+    val menuActions = remember(menuApp, gameIds, pinnedApps) {
+        menuApp?.let { app ->
+            appContextActions(
+                app = app,
+                pinLabel = app.takeUnless { it.isShortcut }?.let { appPinLabel(it.packageName, gameIds, pinnedApps) },
+                isGame = !app.isShortcut && GameIds.android(app.packageName) in gameIds,
+                canUninstall = !app.isShortcut && controller.deps.systemActions.canUninstall(app.packageName),
+            )
+        }.orEmpty()
+    }
+    if (menuApp != null && menuActions.isEmpty()) menuApp = null
+    val safeMenuIndex = menuIndex.coerceIn(0, (menuActions.size - 1).coerceAtLeast(0))
+
+    fun openItem(app: InstalledApp) {
+        val shortcutId = app.shortcutId
+        if (shortcutId != null) {
+            controller.sounds.play(UiSound.CONFIRM)
+            if (!controller.deps.systemActions.openShortcut(app.packageName, shortcutId)) {
+                controller.showNotice(app.label, "Couldn't open")
+            }
+        } else {
+            controller.openApp(app.packageName, app.label)
+        }
+    }
+
+    fun runMenuAction(app: InstalledApp, item: AppMenuAction) {
+        menuApp = null
+        when (item) {
+            AppMenuAction.OPEN -> openItem(app)
+            AppMenuAction.PIN -> controller.pinAppToHome(app.packageName, app.label)
+            AppMenuAction.UNPIN -> controller.unpinAppFromHome(GameIds.android(app.packageName), app.label, app.packageName)
+            AppMenuAction.ADD_TO_GAMES -> controller.addAppAsGame(app.packageName, app.label)
+            AppMenuAction.APP_INFO -> {
+                controller.sounds.play(UiSound.CONFIRM)
+                if (!controller.deps.systemActions.openAppInfo(app.packageName)) {
+                    controller.showNotice(app.label, "Couldn't open app info")
+                }
+            }
+            AppMenuAction.UNINSTALL -> {
+                controller.openDialog(
+                    ShellDialog(
+                        icon = LumenIcon.DELETE,
+                        title = "Uninstall ${app.label}?",
+                        body = "The app and its data are deleted.",
+                        yesLabel = "Uninstall",
+                        noLabel = "Keep it",
+                        warning = true,
+                        widthSu = ShellDialog.WIDTH,
+                        onYes = {
+                            if (!controller.deps.systemActions.uninstallApp(app.packageName)) {
+                                controller.showNotice(app.label, "Couldn't uninstall")
+                            }
+                        },
+                        onNo = { controller.sounds.play(UiSound.BACK) },
+                    ),
+                )
+            }
+            AppMenuAction.REMOVE_SHORTCUT -> {
+                val shortcutId = app.shortcutId ?: return
+                controller.openDialog(
+                    ShellDialog(
+                        icon = LumenIcon.DELETE,
+                        title = "Remove ${app.label}?",
+                        body = "The shortcut is removed from Lumen.",
+                        yesLabel = "Remove",
+                        noLabel = "Keep it",
+                        warning = true,
+                        widthSu = ShellDialog.WIDTH,
+                        onYes = {
+                            val unpinned = controller.deps.systemActions.unpinShortcut(app.packageName, shortcutId)
+                            val shortcutGameId = GameIds.shortcut(app.packageName, shortcutId)
+                            games.firstOrNull { it.id == shortcutGameId }?.let { controller.removeFromLibrary(it) }
+                            if (!unpinned) {
+                                controller.showNotice(app.label, "Couldn't remove shortcut")
+                            }
+                            refreshTick++
+                        },
+                        onNo = { controller.sounds.play(UiSound.BACK) },
+                    ),
+                )
+            }
+        }
+    }
 
     ScreenInput(controller, entry) { action, _ ->
+        val openMenuFor = menuApp
+        if (openMenuFor != null) {
+            when (action) {
+                InputAction.UP -> if (safeMenuIndex > 0) {
+                    menuIndex = safeMenuIndex - 1
+                    controller.sounds.play(UiSound.MOVE)
+                }
+                InputAction.DOWN -> if (safeMenuIndex < menuActions.lastIndex) {
+                    menuIndex = safeMenuIndex + 1
+                    controller.sounds.play(UiSound.MOVE)
+                }
+                InputAction.CONFIRM -> menuActions.getOrNull(safeMenuIndex)?.let { runMenuAction(openMenuFor, it) }
+                InputAction.BACK, InputAction.OPTIONS -> {
+                    menuApp = null
+                    controller.sounds.play(UiSound.BACK)
+                }
+                else -> Unit
+            }
+            return@ScreenInput true
+        }
         when (action) {
             InputAction.LEFT, InputAction.RIGHT, InputAction.UP, InputAction.DOWN -> gridMove(focused, action, list.size, APPS_COLUMNS)?.let {
                 index = it
                 firstRow = appsWindowStart(first, it / APPS_COLUMNS, APPS_FULL_ROWS, rows)
                 controller.sounds.play(UiSound.MOVE)
             }
-            InputAction.CONFIRM -> list.getOrNull(focused)?.let { controller.openApp(it.packageName, it.label) }
+            InputAction.CONFIRM -> focusedApp?.let(::openItem)
             // any app as a game (user, 2026-12-07: a recomp, an emulator), then a platform of its own from its options
-            InputAction.INFO -> list.getOrNull(focused)?.let { controller.addAppAsGame(it.packageName, it.label) }
+            InputAction.INFO -> focusedApp?.takeUnless { it.isShortcut }?.let { controller.addAppAsGame(it.packageName, it.label) }
             InputAction.OPTIONS -> {
                 val app = focusedApp ?: return@ScreenInput false
-                when (pinLabel) {
-                    PIN_TO_HOME -> controller.pinAppToHome(app.packageName, app.label)
-                    UNPIN_FROM_HOME -> controller.unpinAppFromHome(GameIds.android(app.packageName), app.label, app.packageName)
-                    else -> return@ScreenInput false
-                }
+                menuApp = app
+                menuIndex = 0
+                controller.sounds.play(UiSound.CONFIRM)
             }
             // Y searches by name, as the PS5's All apps
             InputAction.ALT -> {
@@ -133,8 +268,8 @@ fun AppsScreen(controller: ShellController, entry: BackStackEntry) {
             }
             // L2 / R2 step through the categories
             InputAction.PREV_FILTER, InputAction.NEXT_FILTER -> {
-                val next = (tabIndex + if (action == InputAction.NEXT_FILTER) 1 else -1).coerceIn(0, tabs.size - 1)
-                if (next != tabIndex) {
+                val next = (safeTabIndex + if (action == InputAction.NEXT_FILTER) 1 else -1).coerceIn(0, tabs.size - 1)
+                if (next != safeTabIndex) {
                     tabIndex = next
                     index = 0
                     firstRow = 0
@@ -160,15 +295,22 @@ fun AppsScreen(controller: ShellController, entry: BackStackEntry) {
     ScreenHints(
         controller,
         entry,
-        HintSet(
-            left = listOf(Hint(InputAction.BACK, if (searchField.keyboardUp) "Hide keyboard" else if (searching) "End search" else "Back")),
-            right = listOfNotNull(
-                pinLabel?.let { Hint(InputAction.OPTIONS, it) },
-                Hint(InputAction.INFO, "Add to games").takeIf { list.isNotEmpty() },
-                Hint(InputAction.ALT, "Search"),
-                Hint(InputAction.CONFIRM, "Open").takeIf { list.isNotEmpty() },
-            ),
-        ),
+        if (menuApp != null) {
+            HintSet(
+                left = listOf(Hint(InputAction.BACK, "Close")),
+                right = listOf(Hint(InputAction.CONFIRM, "Select")),
+            )
+        } else {
+            HintSet(
+                left = listOf(Hint(InputAction.BACK, if (searchField.keyboardUp) "Hide keyboard" else if (searching) "End search" else "Back")),
+                right = listOfNotNull(
+                    Hint(InputAction.OPTIONS, "Options").takeIf { focusedApp != null },
+                    Hint(InputAction.INFO, "Add to games").takeIf { focusedApp != null && !focusedApp.isShortcut },
+                    Hint(InputAction.ALT, "Search"),
+                    Hint(InputAction.CONFIRM, "Open").takeIf { list.isNotEmpty() },
+                ),
+            )
+        },
     )
 
     val colors = Lumen.colors
@@ -246,6 +388,22 @@ fun AppsScreen(controller: ShellController, entry: BackStackEntry) {
                 index = i
                 firstRow = appsWindowStart(first, i / APPS_COLUMNS, APPS_FULL_ROWS, rows)
             }
+        }
+        menuApp?.let { app ->
+            AppContextMenu(
+                app = app,
+                actions = menuActions,
+                focused = safeMenuIndex,
+                k = k,
+                onDismiss = {
+                    menuApp = null
+                    controller.sounds.play(UiSound.BACK)
+                },
+                onSelect = { i ->
+                    menuIndex = i
+                    menuActions.getOrNull(i)?.let { runMenuAction(app, it) }
+                },
+            )
         }
     }
 }
@@ -330,12 +488,12 @@ private fun AppsGrid(apps: List<InstalledApp>, focused: Int, firstRow: Int, k: F
                         scaleY = grow
                     }
                     .size((TILE * k).su)
-                    .testTag(appTileTag(app.packageName))
+                    .testTag(appTileTag(app.key))
                     // touch: the first tap focuses an app, the next opens it (A)
                     .tapToFocus(on, onFocus = { onTap(i) })
                     .glideTarget(
                         focusGlide,
-                        app.packageName,
+                        app.key,
                         on,
                         GlideLook(
                             cornerPx = scale.px(TILE_RADIUS * k),
@@ -347,7 +505,7 @@ private fun AppsGrid(apps: List<InstalledApp>, focused: Int, firstRow: Int, k: F
                     ),
             ) {
                 Box(Modifier.fillMaxSize().clip(tileShape).background(colors.glass86)) {
-                    ArtImage(LumenImages.appTileModel(app.packageName), Modifier.fillMaxSize(), decode, decode, fallback = {})
+                    ArtImage(app.iconUri ?: LumenImages.appTileModel(app.packageName), Modifier.fillMaxSize(), decode, decode, fallback = {})
                     // the name in the tile over a dark fade at its foot (user, 2026-12-07: better than under it)
                     if (lift > 0f) AppName(app.label, k, Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = lift })
                 }
@@ -440,11 +598,15 @@ private const val BOTTOM_FADE = 70f
 private const val FOCUS_SCALE = 1.06f
 
 
-/** The Apps page's categories, from Android's ApplicationInfo.category. */
+/** The Apps page's categories, from Android's ApplicationInfo.category, plus Shortcuts when any are pinned. */
 internal enum class AppTab(val label: String) {
-    ALL("All"), GAMES("Games"), MEDIA("Media"), TOOLS("Tools"), SOCIAL("Social"), OTHER("Other");
+    ALL("All"), GAMES("Games"), MEDIA("Media"), TOOLS("Tools"), SOCIAL("Social"), SHORTCUTS("Shortcuts"), OTHER("Other");
 
-    fun matches(app: InstalledApp): Boolean = this == ALL || this == of(app.category)
+    fun matches(app: InstalledApp): Boolean = when (this) {
+        ALL -> true
+        SHORTCUTS -> app.isShortcut
+        else -> !app.isShortcut && this == of(app.category)
+    }
 
     companion object {
         fun of(category: Int): AppTab = when (category) {
@@ -461,3 +623,106 @@ internal enum class AppTab(val label: String) {
         }
     }
 }
+
+internal enum class AppMenuAction(val label: String, val icon: LumenIcon, val warning: Boolean = false) {
+    OPEN("Open", LumenIcon.PLAY),
+    PIN(PIN_TO_HOME, LumenIcon.HOME),
+    UNPIN(UNPIN_FROM_HOME, LumenIcon.HOME),
+    ADD_TO_GAMES("Add to games", LumenIcon.EMULATION),
+    APP_INFO("App info", LumenIcon.INFO),
+    UNINSTALL("Uninstall", LumenIcon.DELETE, warning = true),
+    REMOVE_SHORTCUT("Remove shortcut", LumenIcon.DELETE, warning = true),
+}
+
+internal fun appContextActions(
+    app: InstalledApp,
+    pinLabel: String?,
+    isGame: Boolean,
+    canUninstall: Boolean,
+): List<AppMenuAction> = if (app.isShortcut) {
+    listOf(AppMenuAction.OPEN, AppMenuAction.REMOVE_SHORTCUT)
+} else {
+    buildList {
+        when (pinLabel) {
+            PIN_TO_HOME -> add(AppMenuAction.PIN)
+            UNPIN_FROM_HOME -> add(AppMenuAction.UNPIN)
+        }
+        if (!isGame) add(AppMenuAction.ADD_TO_GAMES)
+        add(AppMenuAction.APP_INFO)
+        if (canUninstall) add(AppMenuAction.UNINSTALL)
+    }
+}
+
+@Composable
+private fun AppContextMenu(
+    app: InstalledApp,
+    actions: List<AppMenuAction>,
+    focused: Int,
+    k: Float,
+    onDismiss: () -> Unit,
+    onSelect: (Int) -> Unit,
+) {
+    val colors = Lumen.colors
+    val type = Lumen.typography
+    val scale = Lumen.scale
+    val panelShape = RoundedCornerShape((18f * k).su)
+    val rowShape = RoundedCornerShape((10f * k).su)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(colors.scrimAt(ShellDialog.SCRIM))
+            .pointerInput(Unit) { detectTapGestures { onDismiss() } }
+            .testTag(APP_CONTEXT_MENU_TAG),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier
+                .width((460f * k).su)
+                .lumenGlassPanel(panelShape)
+                .pointerInput(Unit) { detectTapGestures { } }
+                .padding((24f * k).su),
+            verticalArrangement = Arrangement.spacedBy((8f * k).su),
+        ) {
+            LText(
+                app.label,
+                type.title.copy(fontSize = scale.sp(24f * k)),
+                color = colors.ink,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = (8f * k).su, vertical = (4f * k).su),
+            )
+            Spacer(Modifier.height((4f * k).su))
+            actions.forEachIndexed { i, action ->
+                val isFocused = i == focused
+                val tint = when {
+                    action.warning && isFocused -> colors.warning
+                    action.warning -> colors.warning.copy(alpha = 0.85f)
+                    isFocused -> colors.ink
+                    else -> colors.ink85
+                }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(rowShape)
+                        .background(if (isFocused) colors.inkAt(0.14f) else Color.Transparent)
+                        .then(
+                            if (isFocused) Modifier.border((2f * k).su, if (action.warning) colors.warning else colors.focus, rowShape)
+                            else Modifier,
+                        )
+                        .pointerInput(i) { detectTapGestures { onSelect(i) } }
+                        .padding(horizontal = (16f * k).su, vertical = (14f * k).su),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LumenIconImage(action.icon, color = tint, modifier = Modifier.size((22f * k).su))
+                    Spacer(Modifier.width((14f * k).su))
+                    LText(
+                        action.label,
+                        type.bodyLarge.copy(fontSize = scale.sp(21f * k)),
+                        color = tint,
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal const val APP_CONTEXT_MENU_TAG = "appContextMenu"
