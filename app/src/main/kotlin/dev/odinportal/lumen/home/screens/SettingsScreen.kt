@@ -148,7 +148,7 @@ internal fun emulatorItems(
     installed: Map<String, List<String>>,
     systemChoices: Map<String, String>,
     select: (String, String?) -> Unit,
-): List<SettingsItem.Choice> = Emulation.systems.mapNotNull { system ->
+): List<SettingsItem.Choice> = Emulation.systems.filterNot { it.id == "ps3" }.mapNotNull { system ->
     val packages = installed[system.id].orEmpty()
     if (packages.size < 2) return@mapNotNull null
     SettingsItem.Choice(

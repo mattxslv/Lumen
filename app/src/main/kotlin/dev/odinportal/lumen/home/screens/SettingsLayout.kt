@@ -96,7 +96,10 @@ val SETTINGS_LAYOUT: Map<SettingsGroup, List<SettingsSection>> = linkedMapOf(
     SettingsGroup.GAMES to listOf(
         SettingsSection("Game sources", listOf(SettingsKeys.GAME_SOURCES, SettingsKeys.IMPORT_ES_DE)),
         // only systems with more than one emulator installed have a row
-        SettingsSection("Emulators", listOf(SettingsKeys.CUSTOM_EMULATORS) + Emulation.systems.map { SettingsKeys.emulator(it.id) }),
+        SettingsSection(
+            "Emulators",
+            listOf(SettingsKeys.CUSTOM_EMULATORS) + Emulation.systems.filterNot { it.id == "ps3" }.map { SettingsKeys.emulator(it.id) },
+        ),
         SettingsSection("Launching", listOf("launch_cover")),
     ),
     SettingsGroup.STORE to listOf(
