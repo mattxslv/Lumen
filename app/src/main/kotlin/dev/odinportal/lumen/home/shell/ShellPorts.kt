@@ -489,6 +489,9 @@ interface SystemActions {
     /** Every app with a launcher screen except Lumen, by name. Reads the package manager: call it off the main thread. */
     fun installedApps(): List<InstalledApp>
 
+    /** Opens Android's Live Wallpaper picker on Lumen's animated backdrop. */
+    fun openLiveWallpaperPicker(): Boolean = false
+
     /** Whether [packageName] is installed and the user may uninstall it (not part of the system image). */
     fun canUninstall(packageName: String): Boolean
 

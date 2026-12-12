@@ -79,6 +79,20 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Lumen's default animated backdrop as an Android Live Wallpaper (Settings > Theme and Display). -->
+        <service
+            android:name=".ui.LumenBackdropWallpaperService"
+            android:exported="true"
+            android:label="@string/live_wallpaper_label"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/lumen_live_wallpaper" />
+        </service>
+
         <!-- Watches the launched game's screen so the loading screen lifts when the game shows (Settings opt-in). -->
         <service
             android:name=".launch.ProviderDownloadListener"

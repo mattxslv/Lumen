@@ -683,6 +683,11 @@ class FakeSystemActions : SystemActions {
     override fun hasApp(packageName: String): Boolean = packageName in packages
     var apps: List<dev.odinportal.lumen.home.shell.InstalledApp> = emptyList()
     override fun installedApps(): List<dev.odinportal.lumen.home.shell.InstalledApp> = apps
+    var liveWallpaperPickerOpened = 0
+    override fun openLiveWallpaperPicker(): Boolean {
+        liveWallpaperPickerOpened++
+        return true
+    }
     val openedApps = mutableListOf<String>()
     override fun openApp(packageName: String): Boolean {
         openedApps += packageName
