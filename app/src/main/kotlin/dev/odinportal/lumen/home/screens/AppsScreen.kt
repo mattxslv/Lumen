@@ -55,6 +55,7 @@ import androidx.compose.ui.zIndex
 import dev.odinportal.lumen.home.images.LumenImages
 import dev.odinportal.lumen.home.input.InputAction
 import dev.odinportal.lumen.home.shell.BackStackEntry
+import dev.odinportal.lumen.home.shell.Destination
 import dev.odinportal.lumen.home.shell.Hint
 import dev.odinportal.lumen.home.shell.HintSet
 import dev.odinportal.lumen.home.shell.InstalledApp
@@ -75,9 +76,8 @@ import kotlin.math.ceil
 import dev.odinportal.lumen.home.theme.LumenShapes
 
 /**
- * Every app on the device, from the menu's Apps, as a console's All apps page (user, 2026-12-05), with no header (user, 2026-12-07):
- * square tiles five across, each filled with the app's own art; the focused tile grows a little, takes the ring and
- * shows the name. A opens an app, Y adds it to the games, View pins it to Home (or unpins it), B goes back.
+ * Installed apps, with a Hidden tab for apps the player left out of the drawer. A opens; Options opens app actions,
+ * X adds it to games, Y searches, B goes back.
  */
 @Composable
 fun AppsScreen(controller: ShellController, entry: BackStackEntry) {
@@ -85,27 +85,37 @@ fun AppsScreen(controller: ShellController, entry: BackStackEntry) {
         value = withContext(Dispatchers.IO) { controller.deps.systemActions.installedApps() }
     }
     val all = apps.orEmpty()
+    val hiddenGames by controller.deps.libraryActions.hiddenGames.collectAsStateWithLifecycle()
+    val hiddenGameIds = remember(hiddenGames) { hiddenGames.mapTo(HashSet()) { it.id } }
+    val visible = remember(all, hiddenGameIds) {
+        all.filterNot { GameIds.android(it.packageName) in hiddenGameIds }
+    }
     // categories from Android's own (user, 2026-12-07); a tab with no apps isn't shown
-    val tabs = remember(all) { AppTab.entries.filter { tab -> tab == AppTab.ALL || all.any { tab.matches(it) } } }
-    var tabIndex by rememberSaveable { mutableIntStateOf(0) }
-    val tab = tabs.getOrElse(tabIndex) { AppTab.ALL }
+    val tabs = remember(visible) { AppTab.entries.filter { tab -> tab == AppTab.ALL || visible.any { tab.matches(it) } } }
+    var selectedTab by rememberSaveable { mutableStateOf(AppTab.ALL.name) }
+    val selectedIndex = tabs.indexOfFirst { it.name == selectedTab }
+    val tabIndex = selectedIndex.coerceAtLeast(0)
+    val tab = tabs[tabIndex]
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val searchField = rememberTextEntry(controller.onKeyboardToggled)
-    val list = remember(all, tab, query) { all.filter { tab.matches(it) && (query.isBlank() || it.label.contains(query.trim(), ignoreCase = true)) } }
     var index by rememberSaveable { mutableIntStateOf(0) }
     var firstRow by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(tabs, selectedTab) {
+        if (selectedIndex < 0) {
+            selectedTab = AppTab.ALL.name
+            index = 0
+            firstRow = 0
+        }
+    }
+    val list = remember(visible, tab, query) {
+        visible.filter { tab.matches(it) && (query.isBlank() || it.label.contains(query.trim(), ignoreCase = true)) }
+    }
     // (an app removed while Lumen was away can leave the kept place past the end)
     val focused = index.coerceIn(0, (list.size - 1).coerceAtLeast(0))
     val rows = (list.size + APPS_COLUMNS - 1) / APPS_COLUMNS
     val first = appsWindowStart(firstRow, focused / APPS_COLUMNS, APPS_FULL_ROWS, rows)
-    // Pin to home (#19): the focused app on Home's All without being a game; none for an app that is a game already
-    val games by controller.deps.library.games.collectAsStateWithLifecycle()
-    val hiddenGames by controller.deps.libraryActions.hiddenGames.collectAsStateWithLifecycle()
-    val pinnedApps by controller.deps.preferences.pinnedApps.collectAsStateWithLifecycle()
-    val gameIds = remember(games, hiddenGames) { games.mapTo(HashSet()) { it.id } + hiddenGames.filterNot { it.isRemoved }.map { it.id } }
     val focusedApp = list.getOrNull(focused)
-    val pinLabel = focusedApp?.let { appPinLabel(it.packageName, gameIds, pinnedApps) }
 
     ScreenInput(controller, entry) { action, _ ->
         when (action) {
@@ -119,11 +129,7 @@ fun AppsScreen(controller: ShellController, entry: BackStackEntry) {
             InputAction.INFO -> list.getOrNull(focused)?.let { controller.addAppAsGame(it.packageName, it.label) }
             InputAction.OPTIONS -> {
                 val app = focusedApp ?: return@ScreenInput false
-                when (pinLabel) {
-                    PIN_TO_HOME -> controller.pinAppToHome(app.packageName, app.label)
-                    UNPIN_FROM_HOME -> controller.unpinAppFromHome(GameIds.android(app.packageName), app.label, app.packageName)
-                    else -> return@ScreenInput false
-                }
+                controller.navigate(Destination.AppOptions(app.packageName, app.label))
             }
             // Y searches by name, as the PS5's All apps
             InputAction.ALT -> {
@@ -135,7 +141,7 @@ fun AppsScreen(controller: ShellController, entry: BackStackEntry) {
             InputAction.PREV_FILTER, InputAction.NEXT_FILTER -> {
                 val next = (tabIndex + if (action == InputAction.NEXT_FILTER) 1 else -1).coerceIn(0, tabs.size - 1)
                 if (next != tabIndex) {
-                    tabIndex = next
+                    selectedTab = tabs[next].name
                     index = 0
                     firstRow = 0
                     controller.sounds.play(UiSound.MOVE)
@@ -163,7 +169,7 @@ fun AppsScreen(controller: ShellController, entry: BackStackEntry) {
         HintSet(
             left = listOf(Hint(InputAction.BACK, if (searchField.keyboardUp) "Hide keyboard" else if (searching) "End search" else "Back")),
             right = listOfNotNull(
-                pinLabel?.let { Hint(InputAction.OPTIONS, it) },
+                Hint(InputAction.OPTIONS, "Options").takeIf { list.isNotEmpty() },
                 Hint(InputAction.INFO, "Add to games").takeIf { list.isNotEmpty() },
                 Hint(InputAction.ALT, "Search"),
                 Hint(InputAction.CONFIRM, "Open").takeIf { list.isNotEmpty() },
@@ -221,11 +227,11 @@ fun AppsScreen(controller: ShellController, entry: BackStackEntry) {
                 Spacer(Modifier.height((22f * k).su))
                 LumenTabs(
                     tabs.map { it.label },
-                    tabIndex.coerceIn(0, tabs.size - 1),
+                    tabIndex,
                     style = type.bodyLarge.copy(fontSize = scale.sp(22f * k)),
-                    counts = tabs.map { t -> all.count { t.matches(it) } },
+                    counts = tabs.map { t -> visible.count { t.matches(it) } },
                     onTap = { i ->
-                        tabIndex = i
+                        selectedTab = tabs[i].name
                         index = 0
                         firstRow = 0
                     },
@@ -402,7 +408,7 @@ private fun AppsMark(k: Float) {
 
 internal fun appTileTag(packageName: String) = "appTile:$packageName"
 
-/** The Apps page's pin for [packageName]: Unpin when pinned, nothing for an app that is a game ([gameIds]), else Pin. */
+/** The Apps page's pin for [packageName]: Unpin when pinned, nothing for a game ([gameIds]), else Pin. */
 internal fun appPinLabel(packageName: String, gameIds: Set<String>, pinnedApps: Collection<String>): String? {
     val id = GameIds.android(packageName)
     return when {

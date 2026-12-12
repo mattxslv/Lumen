@@ -470,6 +470,7 @@ interface SystemActions {
     fun openUsageAccessSettings(): Boolean
     fun openHomeSettings(): Boolean
     fun openApp(packageName: String): Boolean
+    fun openAppInfo(packageName: String): Boolean
 
     /** Whether [packageName] is installed with a screen to open. */
     fun hasApp(packageName: String): Boolean

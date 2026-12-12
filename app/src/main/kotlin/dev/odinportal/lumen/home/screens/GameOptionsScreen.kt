@@ -441,7 +441,7 @@ private fun gameOptions(controller: ShellController, game: GameEntry, emulatorCh
         add(GameOption("Move", "Change its place on Spotlight.", LumenIcon.SORT) { controller.moveGameOnHome(game.id) })
     }
     add(GameOption("Rename", null, LumenIcon.EDIT, opens = true) { controller.navigate(Destination.GameName(game.id)) })
-    add(GameOption("Hidden", "Hidden games stay out of your lists.", LumenIcon.HIDDEN, toggle = game.isHidden) {
+    add(GameOption("Hidden", "Hidden games and apps stay out of your lists.", LumenIcon.HIDDEN, toggle = game.isHidden) {
         controller.setHidden(game, !game.isHidden, sound = null)
     })
     if (game.id in controller.deps.preferences.pinnedApps.value) {
@@ -598,8 +598,8 @@ private fun askRemove(controller: ShellController, game: GameEntry) {
  * does it: a rescan doesn't, Hidden games does.
  */
 internal fun removeBody(game: GameEntry): String =
-    if (game.installState == InstallState.INSTALLED) "It stays installed, and Hidden games in Settings brings it back."
-    else "Hidden games in Settings brings it back."
+    if (game.installState == InstallState.INSTALLED) "It stays installed, and Hidden games and apps in Settings brings it back."
+    else "Hidden games and apps in Settings brings it back."
 
 /** Selene's `AskUninstall`, then Android's own uninstall confirmation; the library drops the game once it's gone. */
 private fun askUninstall(controller: ShellController, game: GameEntry) {

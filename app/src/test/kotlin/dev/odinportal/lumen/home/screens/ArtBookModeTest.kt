@@ -147,9 +147,10 @@ class ArtBookModeTest {
 
     @Test
     fun lumenSectionsMapToTheThemesNames() {
-        // every console Lumen knows has the theme's panel and logo
+        // every emulator platform Lumen knows has a theme panel
         for (system in Emulation.systems) {
-            assertEquals("console ${system.id}", system.id, ArtBookAssets.nameFor("system:${system.id}"))
+            val themeName = if (system.id == "ps3") ArtBookAssets.DEFAULT else system.id
+            assertEquals("console ${system.id}", themeName, ArtBookAssets.nameFor("system:${system.id}"))
         }
         assertEquals("n3ds", ArtBookAssets.nameFor("system:n3ds"))
         assertEquals("megadrive", ArtBookAssets.nameFor("system:megadrive"))

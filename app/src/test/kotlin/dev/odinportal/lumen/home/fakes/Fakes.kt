@@ -679,6 +679,11 @@ class FakeSystemActions : SystemActions {
         homeSettingsOpened++
         return true
     }
+    val appInfoOpened = mutableListOf<String>()
+    override fun openAppInfo(packageName: String): Boolean {
+        appInfoOpened += packageName
+        return true
+    }
     var packages: Set<String> = emptySet()
     override fun hasApp(packageName: String): Boolean = packageName in packages
     var apps: List<dev.odinportal.lumen.home.shell.InstalledApp> = emptyList()

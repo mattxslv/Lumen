@@ -148,7 +148,7 @@ internal fun emulatorItems(
     installed: Map<String, List<String>>,
     systemChoices: Map<String, String>,
     select: (String, String?) -> Unit,
-): List<SettingsItem.Choice> = Emulation.systems.mapNotNull { system ->
+): List<SettingsItem.Choice> = Emulation.systems.filterNot { it.id == "ps3" }.mapNotNull { system ->
     val packages = installed[system.id].orEmpty()
     if (packages.size < 2) return@mapNotNull null
     SettingsItem.Choice(
@@ -973,7 +973,7 @@ fun SettingsScreen(controller: ShellController, entry: BackStackEntry) {
         ),
         SettingsItem.Action(
             key = SettingsKeys.HIDDEN_GAMES,
-            label = "Hidden games",
+            label = "Hidden games and apps",
             onActivate = { controller.navigate(Destination.HiddenGames) },
             // the removed games are put back from the same screen
             trailingText = (hiddenGames.size + removedGames.size).let { if (it == 0) "None" else it.toString() },

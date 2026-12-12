@@ -1,5 +1,6 @@
 package dev.odinportal.lumen.home.launch
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Application
 import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsDisplayed
@@ -14,11 +15,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.xmlpull.v1.XmlPullParser
 
 /**
- * Volume while the launch cover is up: the cover took every key, so the volume keys did nothing, and the system's panel is
- * drawn under the accessibility overlay anyway. The keys now reach the system and the cover shows the level.
+ * System-wide media volume key mapping and the custom accessibility-overlay indicator.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, qualifiers = "w832dp-h468dp-land-xhdpi")
@@ -27,15 +29,40 @@ class CoverVolumeTest {
     val compose = createComposeRule()
 
     @Test
-    fun volumeAndPowerKeysReachTheSystemAndTheRestStayWithTheCover() {
-        for (key in listOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_POWER)) {
-            assertTrue(KeyEvent.keyCodeToString(key), CoverVolume.passesToSystem(key))
+    fun theAccessibilityServiceRequestsKeyFilteringWhenItConnects() {
+        val xml = RuntimeEnvironment.getApplication().resources.getXml(dev.odinportal.lumen.home.R.xml.game_screen_service)
+        try {
+            while (xml.next() != XmlPullParser.END_DOCUMENT) {
+                if (xml.eventType == XmlPullParser.START_TAG && xml.name == "accessibility-service") {
+                    val flags = xml.getAttributeIntValue(
+                        "http://schemas.android.com/apk/res/android",
+                        "accessibilityFlags",
+                        0,
+                    )
+                    assertTrue(flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS != 0)
+                    return
+                }
+            }
+            throw AssertionError("Accessibility-service metadata not found")
+        } finally {
+            xml.close()
+        }
+    }
+
+    @Test
+    fun volumeKeysAreMappedToMediaActionsAndPowerStillPassesThrough() {
+        assertEquals(VolumeKeyAction.RAISE, CoverVolume.actionFor(KeyEvent.KEYCODE_VOLUME_UP))
+        assertEquals(VolumeKeyAction.LOWER, CoverVolume.actionFor(KeyEvent.KEYCODE_VOLUME_DOWN))
+        assertEquals(VolumeKeyAction.TOGGLE_MUTE, CoverVolume.actionFor(KeyEvent.KEYCODE_VOLUME_MUTE))
+        assertTrue(CoverVolume.isVolumeKey(KeyEvent.KEYCODE_VOLUME_UP))
+        assertFalse(CoverVolume.isVolumeKey(KeyEvent.KEYCODE_POWER))
+        assertTrue(CoverVolume.passesToSystem(KeyEvent.KEYCODE_POWER))
+        for (key in listOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE)) {
+            assertFalse(KeyEvent.keyCodeToString(key), CoverVolume.passesToSystem(key))
         }
         for (key in listOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_APP_SWITCH)) {
             assertFalse(KeyEvent.keyCodeToString(key), CoverVolume.passesToSystem(key))
         }
-        assertTrue(CoverVolume.isVolumeKey(KeyEvent.KEYCODE_VOLUME_UP))
-        assertFalse(CoverVolume.isVolumeKey(KeyEvent.KEYCODE_POWER))
     }
 
     @Test

@@ -35,8 +35,9 @@ class RaConsolesTest {
 
     @Test
     fun everyLumenSystemHasAConsole() {
-        // (RetroAchievements has no Switch)
-        Emulation.systems.filter { it.id != "switch" }.forEach { assertTrue(it.id, RaConsoles.forSystem(it.id, "x.bin") != null) }
+        // RetroAchievements has no Switch, PS3, or Windows PC.
+        Emulation.systems.filter { it.id !in setOf("switch", "ps3", "windows") }
+            .forEach { assertTrue(it.id, RaConsoles.forSystem(it.id, "x.bin") != null) }
         assertNull(RaConsoles.forSystem("unknown", "x.bin"))
     }
 

@@ -39,7 +39,12 @@ class EmulatorAndEsDeTest {
     fun onlySystemsWithMoreThanOneEmulatorGetARowStartingOnAutomatic() {
         val picked = mutableListOf<Pair<String, String?>>()
         val items = emulatorItems(
-            installed = mapOf("psx" to listOf(duck, retro), "ps2" to listOf("xyz.aethersx2.android"), "nes" to emptyList()),
+            installed = mapOf(
+                "psx" to listOf(duck, retro),
+                "ps2" to listOf("xyz.aethersx2.android"),
+                "ps3" to listOf("com.armsx3", "com.armsx3.play"),
+                "nes" to emptyList(),
+            ),
             systemChoices = emptyMap(),
         ) { system, pkg -> picked += system to pkg }
         val psx = items.single()
@@ -62,6 +67,7 @@ class EmulatorAndEsDeTest {
     fun theRowsLiveInGamesUnderEmulatorsAndImportUnderGameSources() {
         assertEquals(SettingsGroup.GAMES, settingsGroupOf(SettingsKeys.emulator("psx")))
         assertEquals("Emulators", settingsSectionOf(SettingsKeys.emulator("psx")))
+        assertEquals("More", settingsSectionOf(SettingsKeys.emulator("ps3")))
         assertEquals(SettingsGroup.GAMES, settingsGroupOf(SettingsKeys.IMPORT_ES_DE))
         assertEquals("Game sources", settingsSectionOf(SettingsKeys.IMPORT_ES_DE))
     }

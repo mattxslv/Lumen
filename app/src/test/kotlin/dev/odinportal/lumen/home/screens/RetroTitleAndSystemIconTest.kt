@@ -181,9 +181,9 @@ class RetroTitleAndSystemIconTest {
     @Test
     fun knownSystemsMapAndUnknownOnesFallBack() {
         val expected = mapOf(
-            "nes" to "Nintendo Entertainment System", "snes" to "Super Nintendo", "gb" to "Game Boy", "gbc" to "Game Boy Color",
+            "windows" to "Windows PC", "nes" to "Nintendo Entertainment System", "snes" to "Super Nintendo", "gb" to "Game Boy", "gbc" to "Game Boy Color",
             "gba" to "Game Boy Advance", "n64" to "Nintendo 64", "nds" to "Nintendo DS", "psx" to "PlayStation",
-            "ps2" to "PlayStation 2", "psp" to "PlayStation Portable", "megadrive" to "Mega Drive / Genesis",
+            "ps2" to "PlayStation 2", "ps3" to "PlayStation 3", "psp" to "PlayStation Portable", "megadrive" to "Mega Drive / Genesis",
             "saturn" to "Sega Saturn", "dreamcast" to "Dreamcast", "arcade" to "Arcade",
         )
         expected.forEach { (id, name) -> assertEquals(id, name, systemBadge(id)?.fullName) }

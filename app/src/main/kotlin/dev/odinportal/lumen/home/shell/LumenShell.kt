@@ -300,6 +300,12 @@ private fun DestinationHost(controller: ShellController, saveableStateHolder: Sa
                 is Destination.Achievements -> AchievementsScreen(controller, entry, destination.gameId)
                 Destination.Search -> SearchScreen(controller, entry)
                 Destination.Apps -> AppsScreen(controller, entry)
+                is Destination.AppOptions -> dev.odinportal.lumen.home.screens.AppOptionsScreen(
+                    controller,
+                    entry,
+                    destination.packageName,
+                    destination.label,
+                )
                 Destination.Activity -> ActivityScreen(controller, entry)
                 Destination.Surprise -> SurpriseScreen(controller, entry)
                 is Destination.ThemePicker -> ThemePickerScreen(controller, entry, destination.profileId)
@@ -367,10 +373,12 @@ private fun detailsTransition(opening: Boolean, motion: dev.odinportal.lumen.hom
             .apply { targetContentZIndex = -1f }
     }
 
-/** Opening a game's options (true) or closing them (false), a panel over the screen; null for any other switch. */
+/** Opening or closing a game's or app's options (true/false), a panel over the screen; null for other switches. */
 internal fun modalSwitch(from: Destination, to: Destination, forward: Boolean): Boolean? = when {
-    forward && to is Destination.GameOptions && from !is Destination.GameOptions -> true
-    !forward && from is Destination.GameOptions && to !is Destination.GameOptions -> false
+    forward && (to is Destination.GameOptions || to is Destination.AppOptions) &&
+        from !is Destination.GameOptions && from !is Destination.AppOptions -> true
+    !forward && (from is Destination.GameOptions || from is Destination.AppOptions) &&
+        to !is Destination.GameOptions && to !is Destination.AppOptions -> false
     else -> null
 }
 

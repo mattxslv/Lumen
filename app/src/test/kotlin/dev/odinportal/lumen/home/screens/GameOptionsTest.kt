@@ -127,7 +127,7 @@ class GameOptionsTest {
         press(KeyEvent.KEYCODE_DPAD_DOWN, 8)
         press(KeyEvent.KEYCODE_BUTTON_A)
         assertEquals("Remove Game 1?", controller.dialog?.title)
-        assertEquals("It stays installed, and Hidden games in Settings brings it back.", controller.dialog?.body)
+        assertEquals("It stays installed, and Hidden games and apps in Settings brings it back.", controller.dialog?.body)
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
         press(KeyEvent.KEYCODE_BUTTON_A)
         val stored = shell.library.all().single { it.id == native.id }

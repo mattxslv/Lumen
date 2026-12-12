@@ -37,9 +37,9 @@ small 4:3 screens to large 16:10 ones. Nothing to root, unlock or flash. [Shizuk
 
 Where games come from: Android games and any app you add from Apps, GameNative, DroidDeck, PC streaming through
 Moonlight or Artemis (Sunshine, Apollo, Vibepollo, with Playnite and folder games added for you), a ROMs folder for
-emulators (RetroArch, Dolphin, DuckStation, NetherSX2, PPSSPP, melonDS, Azahar, Flycast, Eden, and Switch ports in
-Peanuts Native or Banana Native), a RomM server, and any app's home screen shortcuts. Group them your way with
-platforms of your own (Game options → Platform).
+emulators (RetroArch, Dolphin, DuckStation, NetherSX2, ARMSX3 for PS3, PPSSPP, melonDS, Azahar, Flycast, Eden, and
+Switch ports in Peanuts Native or Banana Native) or Bannerlator's exported Windows shortcuts, a RomM server, and any
+app's home screen shortcuts. Group them your way with platforms of your own (Game options → Platform).
 
 Back to the stock launcher: Android **Settings → Apps → Default apps → Home app**. If Lumen stops several times in a
 row, a recovery screen opens instead. No account, no telemetry: [PRIVACY.md](PRIVACY.md) lists what goes online.
