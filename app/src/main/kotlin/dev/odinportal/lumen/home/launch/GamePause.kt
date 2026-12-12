@@ -142,9 +142,16 @@ class GamePause(
                 store.write(store.read() + pkg)
                 when (val result = gateway.freezeApp(pkg)) {
                     is FreezeResult.Done -> frozen = pkg
-                    // the call failed or hung: the game may be frozen all the same, so it stays written down and is
-                    // unfrozen on Resume (unfreezing a game that isn't frozen does nothing)
-                    is FreezeResult.Failed -> frozen = pkg
+                    // If the call timed out or failed uncertainly, the game may be frozen all the same, so keep it
+                    // written down to unfreeze on Resume. If the service confirmed nothing was left frozen (clean fail
+                    // or rollback), clear the record so Resume isn't blocked by a phantom freeze.
+                    is FreezeResult.Failed -> {
+                        if (result.mayBeFrozen) {
+                            frozen = pkg
+                        } else {
+                            store.write(store.read() - pkg)
+                        }
+                    }
                     FreezeResult.NotRunning -> {
                         foundNoProcess = true
                         store.write(store.read() - pkg)
@@ -283,8 +290,13 @@ class GamePause(
             store.write(store.read() + name)
             val result = gateway.freezeApp(name)
             val kept = when (result) {
-                // frozen, or the call failed but may have frozen all the same (unfrozen later on Resume, harmless if not)
-                is FreezeResult.Done, is FreezeResult.Failed -> true
+                is FreezeResult.Done -> true
+                is FreezeResult.Failed -> if (result.mayBeFrozen) {
+                    true
+                } else {
+                    store.write(store.read() - name)
+                    false
+                }
                 FreezeResult.NotRunning, FreezeResult.Refused, is FreezeResult.Unavailable -> {
                     store.write(store.read() - name)
                     false
@@ -341,10 +353,14 @@ class GamePause(
 
     private enum class Unfreeze { DONE, NO_PROCESS, STILL_FROZEN }
 
-    /** Unfreezes what this run froze. A failed unfreeze stays written down for [sweep]. */
+    /** Unfreezes what this run froze. Retries once after reconnecting if the backend dropped while paused. */
     private suspend fun unfreezeLocked(): Unfreeze {
         val pkg = frozen ?: return Unfreeze.DONE
-        val result = gateway.unfreezeApp(pkg)
+        var result = gateway.unfreezeApp(pkg)
+        if (result is FreezeResult.Unavailable && result.state !is PrivilegedState.NotInstalled && result.state != PrivilegedState.PermissionRequired) {
+            gateway.reconnect()
+            result = gateway.unfreezeApp(pkg)
+        }
         if (!result.isSettled()) return Unfreeze.STILL_FROZEN
         frozen = null
         store.write(store.read() - pkg)

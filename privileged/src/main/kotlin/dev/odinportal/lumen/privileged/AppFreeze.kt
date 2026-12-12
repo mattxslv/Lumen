@@ -14,7 +14,7 @@ sealed interface FreezeResult {
     /** No backend can freeze apps now. */
     data class Unavailable(val state: PrivilegedState) : FreezeResult
 
-    data class Failed(val reason: String) : FreezeResult
+    data class Failed(val reason: String, val mayBeFrozen: Boolean = true) : FreezeResult
 }
 
 /**
@@ -32,6 +32,8 @@ internal object AppFreezePolicy {
     const val REPLY_NOT_RUNNING = 0
     const val REPLY_REFUSED = -1
     const val REPLY_FAILED = -2
+    /** The freeze command failed cleanly (or rolled back cleanly): no process was left frozen. */
+    const val REPLY_NOT_FROZEN = -3
 
     private val packagePattern = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
 
@@ -88,12 +90,26 @@ internal object AppFreezePolicy {
         return listOf(AM_BINARY, if (freeze) "freeze" else "unfreeze", "--sticky", pid.toString())
     }
 
+    /**
+     * Ordered `am` command candidates for [pid]: tries `--sticky` first, then without `--sticky` for ROMs/Android builds
+     * where `--sticky` is rejected. Only numeric pids (never raw package text) are passed here.
+     */
+    fun argvCandidates(pid: Int, freeze: Boolean): List<List<String>> {
+        require(pid > 0) { "pid must be positive" }
+        val verb = if (freeze) "freeze" else "unfreeze"
+        return listOf(
+            listOf(AM_BINARY, verb, "--sticky", pid.toString()),
+            listOf(AM_BINARY, verb, pid.toString()),
+        )
+    }
+
     fun decodeReply(reply: Int): FreezeResult = when {
         reply > 0 -> FreezeResult.Done(reply)
         reply == REPLY_NOT_RUNNING -> FreezeResult.NotRunning
         reply == REPLY_REFUSED -> FreezeResult.Refused
-        reply == REPLY_FAILED -> FreezeResult.Failed("am freeze failed")
-        else -> FreezeResult.Failed("unknown reply $reply")
+        reply == REPLY_NOT_FROZEN -> FreezeResult.Failed("am freeze failed (not frozen)", mayBeFrozen = false)
+        reply == REPLY_FAILED -> FreezeResult.Failed("am freeze failed", mayBeFrozen = true)
+        else -> FreezeResult.Failed("unknown reply $reply", mayBeFrozen = true)
     }
 
     /** Lumen's own package, or any of its builds. */

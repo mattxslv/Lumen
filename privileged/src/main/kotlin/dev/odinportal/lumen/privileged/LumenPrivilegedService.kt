@@ -14,6 +14,7 @@ import android.os.Parcel
 import android.os.Process
 import android.provider.Settings
 import android.system.Os
+import android.util.Log
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -88,7 +89,11 @@ class LumenPrivilegedService(context: Context) : ILumenPrivileged.Stub() {
         for (pid in pids) {
             if (!runFreeze(pid, freeze = true)) {
                 // never leave the game half frozen
-                frozen.forEach { runFreeze(it, freeze = false) }
+                val rollbackFailed = frozen.any { !runFreeze(it, freeze = false) && File("$PROC/$it").exists() }
+                if (!rollbackFailed) {
+                    forgetFrozen(packageName)
+                    return AppFreezePolicy.REPLY_NOT_FROZEN
+                }
                 return AppFreezePolicy.REPLY_FAILED
             }
             frozen += pid
@@ -104,8 +109,8 @@ class LumenPrivilegedService(context: Context) : ILumenPrivileged.Stub() {
             forgetFrozen(packageName)
             return AppFreezePolicy.REPLY_NOT_RUNNING
         }
-        // every process is unfrozen even when one fails
-        val failed = pids.count { !runFreeze(it, freeze = false) }
+        // every process is unfrozen even when one fails; a process that already exited isn't frozen
+        val failed = pids.count { pid -> !runFreeze(pid, freeze = false) && File("$PROC/$pid").exists() }
         if (failed != 0) return AppFreezePolicy.REPLY_FAILED
         forgetFrozen(packageName)
         return pids.size
@@ -313,17 +318,31 @@ class LumenPrivilegedService(context: Context) : ILumenPrivileged.Stub() {
         return result
     }
 
-    /** `am freeze|unfreeze --sticky <pid>` as argv, bounded by [AppFreezePolicy.COMMAND_TIMEOUT_MILLIS]. */
+    /**
+     * `am freeze|unfreeze [--sticky] <pid>` as argv, bounded by [AppFreezePolicy.COMMAND_TIMEOUT_MILLIS].
+     * Drains output and falls back to the non-sticky invocation if `--sticky` is rejected by the ROM.
+     */
     private fun runFreeze(pid: Int, freeze: Boolean): Boolean {
-        val argv = AppFreezePolicy.argv(pid, freeze)
-        val process = ProcessBuilder(argv).redirectErrorStream(true).start()
-        try {
-            process.outputStream.close()
-            if (!process.waitFor(AppFreezePolicy.COMMAND_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) return false
-            return process.exitValue() == 0
-        } finally {
-            process.destroyForcibly()
+        for (argv in AppFreezePolicy.argvCandidates(pid, freeze)) {
+            val process = ProcessBuilder(argv).redirectErrorStream(true).start()
+            try {
+                process.outputStream.close()
+                val completed = process.waitFor(AppFreezePolicy.COMMAND_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+                val output = runCatching {
+                    process.inputStream.use { it.readNBytes(1024) }.toString(Charsets.UTF_8).trim()
+                }.getOrDefault("")
+                if (!completed) {
+                    Log.w(TAG, "${argv.joinToString(" ")} timed out")
+                    continue
+                }
+                val code = process.exitValue()
+                if (code == 0) return true
+                Log.w(TAG, "${argv.joinToString(" ")} exited $code: $output")
+            } finally {
+                process.destroyForcibly()
+            }
         }
+        return false
     }
 
     private fun read(key: SnapshotKey): String? {
@@ -354,6 +373,7 @@ class LumenPrivilegedService(context: Context) : ILumenPrivileged.Stub() {
     }
 
     private companion object {
+        const val TAG = "LumenPrivileged"
         const val SHELL_PACKAGE = "com.android.shell"
         const val SETTINGS_BINARY = "/system/bin/settings"
         const val PROC = "/proc"
